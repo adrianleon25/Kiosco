@@ -35,14 +35,15 @@ output{font-size:2.2em;font-weight:700}
   <input id="correo" type="email" placeholder="Correo" required>
   <input id="clave" type="password" placeholder="Contraseña" required>
   <button class="ok">Entrar</button>
-  <p id="estado">Cargando… (versión 3)</p>
+  <p id="estado">Cargando… (versión 4)</p>
 </form>
 <main hidden>
 <details name="ac" open><summary>🛒 Vender</summary><div class="in">
   <select id="categoria"></select>
   <input id="buscar" placeholder="Buscar nombre o código de barras">
+  <input id="cantidad" type="number" inputmode="numeric" min="1" step="1" placeholder="Cantidad (vacío = 1); luego toca el producto">
   <div class="lista" id="catalogo"></div>
-  <b>Ticket (toca una línea para quitar 1)</b>
+  <b>Ticket (toca una línea para quitarla)</b>
   <div class="lista" id="ticket"></div>
   <output id="total"></output>
   <select id="pago"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select>
@@ -97,7 +98,7 @@ const estado = t => document.getElementById("estado").textContent = t;
 addEventListener("error", e => estado("Error al cargar: " + (e.message || "no se pudo descargar Firebase")), true);
 document.getElementById("login").onsubmit = e => {
   e.preventDefault();
-  estado("La app no cargó. Ábrela desde tu enlace de GitHub en Chrome, con internet. (versión 3)");
+  estado("La app no cargó. Ábrela desde tu enlace de GitHub en Chrome, con internet. (versión 4)");
 };
 </script>
 
@@ -175,7 +176,7 @@ function pintar() {
   }
   for (const [n, c] of Object.entries(carrito))
     fila("ticket", `${c} x ${titulo(n)} · ${dinero(c * P()[n].precio)}`, () => {
-      if (--carrito[n] < 1) delete carrito[n];
+      delete carrito[n];
       pintar();
     });
   [...datos.ventas].reverse().forEach(v => fila("historial",
@@ -194,8 +195,12 @@ function pintar() {
   $("general").textContent = "Total vendido: " + dinero(datos.total);
 }
 function agregar(n) {
-  if ((carrito[n] || 0) >= P()[n].stock) return aviso("No quedan más unidades");
-  carrito[n] = (carrito[n] || 0) + 1;
+  const c = Number($("cantidad").value || 1);
+  if (!Number.isInteger(c) || c < 1) return aviso("Escribe una cantidad entera, 1 o más");
+  const quedan = P()[n].stock - (carrito[n] || 0);
+  if (c > quedan) return aviso("Solo puedes agregar " + Math.max(quedan, 0) + " más");
+  carrito[n] = (carrito[n] || 0) + c;
+  $("cantidad").value = "";
   pintar();
 }
 function limpiar() {
@@ -305,12 +310,12 @@ $("importar").onchange = async e => {
     subir(Object.assign(vacio(), nuevo));
   } catch (err) { aviso("Ese archivo no es una copia válida"); }
 };
-estado("Lista para entrar (versión 3)");
+estado("Lista para entrar (versión 4)");
 $("login").onsubmit = e => {
   e.preventDefault();
   estado("Entrando…");
   signInWithEmailAndPassword(auth, $("correo").value.trim(), $("clave").value)
-    .then(() => estado("Lista para entrar (versión 3)"))
+    .then(() => estado("Lista para entrar (versión 4)"))
     .catch(err => { estado("No se pudo entrar: " + err.code); aviso("No se pudo entrar: " + err.code); });
 };
 $("salir").onclick = () => signOut(auth);
