@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mi kiosco</title>
+<style>
+:root{--fondo:#eef1f4;--caja:#fff;--tinta:#17212b;--marca:#163a5f;--ok:#0f7b4f;--mal:#b3261e;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--fondo:#10161d;--caja:#1b242e;--tinta:#eef1f4;--mal:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--tinta);font:clamp(16px,1vw + 12px,19px) system-ui,sans-serif}
+header{position:sticky;top:0;z-index:1;background:var(--marca);color:#fff;padding:14px;text-align:center;font-weight:700}
+main{max-width:640px;margin:auto;padding:10px}
+details{background:var(--caja);border-radius:10px;margin-bottom:8px;overflow:hidden}
+summary{padding:16px;font-weight:700;cursor:pointer}
+details[open] summary{background:var(--marca);color:#fff}
+.in{padding:12px;display:grid;gap:8px}
+input,button{font:inherit;width:100%;padding:12px;border-radius:8px;border:1px solid #8895a3}
+input{background:var(--caja);color:var(--tinta)}
+dialog{border:0;border-radius:12px;width:min(90%,360px);background:var(--caja);color:var(--tinta)}
+[hidden]{display:none!important}
+button{border:0;background:var(--marca);color:#fff;font-weight:700;cursor:pointer}
+button.ok{background:var(--ok)}
+button.fila{background:var(--fondo);color:var(--tinta);text-align:left;font-weight:400}
+button.bajo{color:var(--mal);font-weight:700}
+.lista{display:grid;gap:6px;max-height:45vh;overflow:auto}
+output{font-size:2.2em;font-weight:700}
+</style>
+</head>
+<body>
+<header>Mi kiosco · <span id="hoy"></span></header>
+<main>
+<details name="ac" open><summary>Vender</summary><div class="in">
+  <input id="buscar" placeholder="Buscar producto">
+  <div class="lista" id="catalogo"></div>
+  <b>Ticket (toca una línea para quitar 1)</b>
+  <div class="lista" id="ticket"></div>
+  <output id="total"></output>
+  <button class="ok" id="cobrar">Cobrar</button>
+</div></details>
+
+<details name="ac"><summary>Añadir o modificar producto</summary><div class="in">
+  <input id="nombre" placeholder="Nombre">
+  <input id="precio" type="number" min="0" step="1" placeholder="Precio de venta">
+  <input id="stock" type="number" min="0" step="1" placeholder="Stock (unidades)">
+  <button class="ok" id="guardar">Guardar producto</button>
+  <button id="cancelar">Limpiar formulario</button>
+  <b>Toca un producto para modificarlo</b>
+  <div class="lista" id="editar"></div>
+</div></details>
+
+<details name="ac"><summary>Eliminar producto</summary><div class="in">
+  <div class="lista" id="borrar"></div>
+</div></details>
+
+<details name="ac"><summary>Mostrar productos</summary><div class="in">
+  <div class="lista" id="ver"></div>
+</div></details>
+
+<details name="ac"><summary>Resumen y copia de seguridad</summary><div class="in">
+  <b id="general"></b>
+  <div class="lista" id="historial"></div>
+  <button id="exportar">Exportar copia</button>
+  <label>Importar copia o datos.json
+    <input type="file" id="importar" accept=".json,application/json"></label>
+</div></details>
+</main>
+
+<dialog id="dlg"><p id="msg"></p>
+  <button class="ok" id="si">Aceptar</button>
+  <p><button id="no">Cancelar</button></p>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const CLAVE = "kiosco";
+// Ventanas propias: algunos visores bloquean alert() y confirm()
+function preguntar(texto, soloAviso) {
+  $("msg").textContent = texto;
+  $("no").hidden = !!soloAviso;
+  $("dlg").returnValue = "";
+  $("dlg").showModal();
+  return new Promise(res => {
+    $("si").onclick = () => $("dlg").close("si");
+    $("no").onclick = () => $("dlg").close();
+    $("dlg").onclose = () => res($("dlg").returnValue === "si");
+  });
+}
+const aviso = texto => { preguntar(texto, true); };
+const vacio = () => ({productos:{}, dias:{}, ventas:[], total:0});
+let datos = vacio(), carrito = {}, editando = null, bloqueado = false;
+try {
+  Object.assign(datos, JSON.parse(localStorage.getItem(CLAVE) || "{}"));
+} catch (e) {
+  bloqueado = true;
+  aviso("No se pudieron leer los datos guardados. No se guardará nada.");
+}
+const P = () => datos.productos;
+const dinero = n => "$" + n.toLocaleString("es-AR");
+const fecha = () => new Date().toLocaleDateString("sv");
+const titulo = n => n.charAt(0).toUpperCase() + n.slice(1);
+const nombres = () => Object.keys(P()).sort();
+
+function guardar() {
+  if (bloqueado) return;
+  try { localStorage.setItem(CLAVE, JSON.stringify(datos)); }
+  catch (e) { aviso("No se pudo guardar. Exporta una copia ahora."); }
+}
+function fila(id, texto, accion, bajo) {
+  const b = document.createElement("button");
+  b.className = "fila" + (bajo ? " bajo" : "");
+  b.textContent = texto;
+  b.onclick = accion;
+  $(id).append(b);
+}
+function producto(id, n, accion) {
+  const p = P()[n];
+  fila(id, `${titulo(n)} · ${dinero(p.precio)} · stock ${p.stock}`, accion, p.stock <= 5);
+}
+const suma = () => Object.entries(carrito).reduce((t, [n, c]) => t + P()[n].precio * c, 0);
+
+function pintar() {
+  ["catalogo","ticket","editar","borrar","ver","historial"].forEach(id => $(id).textContent = "");
+  const filtro = $("buscar").value.trim().toLowerCase();
+  for (const n of nombres()) {
+    if (n.includes(filtro)) producto("catalogo", n, () => agregar(n));
+    producto("editar", n, () => cargar(n));
+    producto("borrar", n, () => eliminar(n));
+    producto("ver", n, null);
+  }
+  for (const [n, c] of Object.entries(carrito))
+    fila("ticket", `${c} x ${titulo(n)} · ${dinero(c * P()[n].precio)}`, () => {
+      if (--carrito[n] < 1) delete carrito[n];
+      pintar();
+    });
+  datos.ventas.slice(-20).reverse().forEach(v => fila("historial", `${v.hora} · ${dinero(v.monto)}`));
+  $("total").textContent = dinero(suma());
+  $("hoy").textContent = "Hoy " + dinero(datos.dias[fecha()] || 0);
+  $("general").textContent = "Total vendido: " + dinero(datos.total);
+}
+function agregar(n) {
+  if ((carrito[n] || 0) >= P()[n].stock) return aviso("No quedan más unidades");
+  carrito[n] = (carrito[n] || 0) + 1;
+  pintar();
+}
+function limpiar() {
+  editando = null;
+  ["nombre","precio","stock"].forEach(id => $(id).value = "");
+}
+function cargar(n) {
+  editando = n;
+  $("nombre").value = n;
+  $("precio").value = P()[n].precio;
+  $("stock").value = P()[n].stock;
+  $("nombre").scrollIntoView({block:"center"});
+}
+async function eliminar(n) {
+  if (!await preguntar(`¿Eliminar ${titulo(n)}?`)) return;
+  delete P()[n];
+  delete carrito[n];
+  limpiar(); guardar(); pintar();
+}
+$("cancelar").onclick = limpiar;
+$("buscar").oninput = pintar;
+$("guardar").onclick = () => {
+  const n = $("nombre").value.trim().toLowerCase();
+  const valores = [$("precio").value, $("stock").value];
+  if (!n || !valores.every(v => /^\d+$/.test(v))) return aviso("Completa nombre, precio y stock (enteros)");
+  if (n !== editando && Object.hasOwn(P(), n)) return aviso("Ese producto ya existe: tócalo en la lista para modificarlo");
+  if (editando) { delete P()[editando]; delete carrito[editando]; }
+  P()[n] = {precio:+valores[0], stock:+valores[1]};
+  limpiar(); guardar(); pintar();
+};
+$("cobrar").onclick = async () => {
+  const items = Object.entries(carrito);
+  if (!items.length) return;
+  if (items.some(([n, c]) => c > P()[n].stock)) return aviso("Stock insuficiente, revisa el ticket");
+  const monto = suma();
+  if (!await preguntar(`¿Cobrar ${dinero(monto)}?`)) return;
+  items.forEach(([n, c]) => P()[n].stock -= c);
+  datos.dias[fecha()] = (datos.dias[fecha()] || 0) + monto;
+  datos.total += monto;
+  datos.ventas.push({hora:new Date().toLocaleString("es-AR", {dateStyle:"short", timeStyle:"short"}), monto});
+  carrito = {};
+  guardar(); pintar();
+};
+$("exportar").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(datos)], {type:"application/json"}));
+  a.download = `kiosco-${fecha()}.json`;
+  a.click();
+};
+$("importar").onchange = async e => {
+  const archivo = e.target.files[0];
+  e.target.value = "";
+  if (!archivo) return;
+  try {
+    const nuevo = JSON.parse(await archivo.text());
+    if (!nuevo.productos) throw new Error();
+    if (!await preguntar("Esto reemplaza los datos actuales. ¿Continuar?")) return;
+    datos = Object.assign(vacio(), nuevo);
+    carrito = {}; bloqueado = false;
+    limpiar(); guardar(); pintar();
+  } catch (err) { aviso("Ese archivo no es una copia válida"); }
+};
+pintar();
+</script>
+</body>
+</html>
