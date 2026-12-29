@@ -29,7 +29,13 @@ output{font-size:2.2em;font-weight:700}
 </head>
 <body>
 <header>Mi kiosco · <span id="hoy"></span></header>
-<main>
+<form id="login" style="max-width:360px;margin:auto;padding:20px;display:grid;gap:10px">
+  <b>Inicia sesión</b>
+  <input id="correo" type="email" placeholder="Correo" required>
+  <input id="clave" type="password" placeholder="Contraseña" required>
+  <button class="ok">Entrar</button>
+</form>
+<main hidden>
 <details name="ac" open><summary>Vender</summary><div class="in">
   <input id="buscar" placeholder="Buscar producto">
   <div class="lista" id="catalogo"></div>
@@ -64,6 +70,7 @@ output{font-size:2.2em;font-weight:700}
   <label>Importar copia o datos.json
     <input type="file" id="importar" accept=".json,application/json"></label>
 </div></details>
+  <button id="salir">Cerrar sesión</button>
 </main>
 
 <dialog id="dlg"><p id="msg"></p>
@@ -71,11 +78,28 @@ output{font-size:2.2em;font-weight:700}
   <p><button id="no">Cancelar</button></p>
 </dialog>
 
-<script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, query, orderBy, limit, onSnapshot, setDoc, updateDoc, writeBatch, increment, deleteField, FieldPath } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyDQvqP8tfMiUzoF6uFqs82KZa66TZWFrX8",
+  authDomain: "kiosco-6ce49.firebaseapp.com",
+  projectId: "kiosco-6ce49",
+  storageBucket: "kiosco-6ce49.firebasestorage.app",
+  messagingSenderId: "344109171092",
+  appId: "1:344109171092:web:15d173b5df1fc50bbccf81"
+});
+const auth = getAuth(app);
+const db = initializeFirestore(app, {localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})});
+const REF = doc(db, "kiosco", "datos");
+const VENTAS = collection(db, "kiosco", "datos", "ventas");
+
 const $ = id => document.getElementById(id);
-const CLAVE = "kiosco";
 // Ventanas propias: algunos visores bloquean alert() y confirm()
 function preguntar(texto, soloAviso) {
+  if ($("dlg").open) return Promise.resolve(false);
   $("msg").textContent = texto;
   $("no").hidden = !!soloAviso;
   $("dlg").returnValue = "";
@@ -88,23 +112,19 @@ function preguntar(texto, soloAviso) {
 }
 const aviso = texto => { preguntar(texto, true); };
 const vacio = () => ({productos:{}, dias:{}, ventas:[], total:0});
-let datos = vacio(), carrito = {}, editando = null, bloqueado = false;
-try {
-  Object.assign(datos, JSON.parse(localStorage.getItem(CLAVE) || "{}"));
-} catch (e) {
-  bloqueado = true;
-  aviso("No se pudieron leer los datos guardados. No se guardará nada.");
-}
+let datos = vacio(), carrito = {}, editando = null, listo = false, parar = [];
 const P = () => datos.productos;
 const dinero = n => "$" + n.toLocaleString("es-AR");
 const fecha = () => new Date().toLocaleDateString("sv");
 const titulo = n => n.charAt(0).toUpperCase() + n.slice(1);
 const nombres = () => Object.keys(P()).sort();
 
-function guardar() {
-  if (bloqueado) return;
-  try { localStorage.setItem(CLAVE, JSON.stringify(datos)); }
-  catch (e) { aviso("No se pudo guardar. Exporta una copia ahora."); }
+const fallo = e => aviso("Error al guardar o leer en la nube: " + e.code);
+const campo = n => new FieldPath("productos", n);
+function subir(copia) {
+  setDoc(REF, {productos:copia.productos, dias:copia.dias, total:copia.total}).catch(fallo);
+  copia.ventas.slice(-400).forEach((v, i) =>
+    setDoc(doc(VENTAS, String(v.id || "copia" + i)), {...v, id:v.id || i}).catch(fallo));
 }
 function fila(id, texto, accion, bajo) {
   const b = document.createElement("button");
@@ -120,6 +140,7 @@ function producto(id, n, accion) {
 const suma = () => Object.entries(carrito).reduce((t, [n, c]) => t + P()[n].precio * c, 0);
 
 function pintar() {
+  for (const n of Object.keys(carrito)) if (!Object.hasOwn(P(), n)) delete carrito[n];
   ["catalogo","ticket","editar","borrar","ver","historial"].forEach(id => $(id).textContent = "");
   const filtro = $("buscar").value.trim().toLowerCase();
   for (const n of nombres()) {
@@ -156,9 +177,9 @@ function cargar(n) {
 }
 async function eliminar(n) {
   if (!await preguntar(`¿Eliminar ${titulo(n)}?`)) return;
-  delete P()[n];
   delete carrito[n];
-  limpiar(); guardar(); pintar();
+  limpiar();
+  updateDoc(REF, campo(n), deleteField()).catch(fallo);
 }
 $("cancelar").onclick = limpiar;
 $("buscar").oninput = pintar;
@@ -167,9 +188,11 @@ $("guardar").onclick = () => {
   const valores = [$("precio").value, $("stock").value];
   if (!n || !valores.every(v => /^\d+$/.test(v))) return aviso("Completa nombre, precio y stock (enteros)");
   if (n !== editando && Object.hasOwn(P(), n)) return aviso("Ese producto ya existe: tócalo en la lista para modificarlo");
-  if (editando) { delete P()[editando]; delete carrito[editando]; }
-  P()[n] = {precio:+valores[0], stock:+valores[1]};
-  limpiar(); guardar(); pintar();
+  if (!listo) return aviso("Todavía se están cargando los datos");
+  const cambios = [campo(n), {precio:+valores[0], stock:+valores[1]}];
+  if (editando && editando !== n) { cambios.push(campo(editando), deleteField()); delete carrito[editando]; }
+  limpiar();
+  updateDoc(REF, ...cambios).catch(fallo);
 };
 $("cobrar").onclick = async () => {
   const items = Object.entries(carrito);
@@ -177,12 +200,14 @@ $("cobrar").onclick = async () => {
   if (items.some(([n, c]) => c > P()[n].stock)) return aviso("Stock insuficiente, revisa el ticket");
   const monto = suma();
   if (!await preguntar(`¿Cobrar ${dinero(monto)}?`)) return;
-  items.forEach(([n, c]) => P()[n].stock -= c);
-  datos.dias[fecha()] = (datos.dias[fecha()] || 0) + monto;
-  datos.total += monto;
-  datos.ventas.push({hora:new Date().toLocaleString("es-AR", {dateStyle:"short", timeStyle:"short"}), monto});
+  const lote = writeBatch(db), id = Date.now();
+  const cambios = [new FieldPath("total"), increment(monto), new FieldPath("dias", fecha()), increment(monto)];
+  items.forEach(([n, c]) => cambios.push(new FieldPath("productos", n, "stock"), increment(-c)));
+  lote.update(REF, ...cambios);
+  lote.set(doc(VENTAS, String(id)), {id, monto, hora:new Date().toLocaleString("es-AR", {dateStyle:"short", timeStyle:"short"})});
   carrito = {};
-  guardar(); pintar();
+  lote.commit().catch(fallo);
+  pintar();
 };
 $("exportar").onclick = () => {
   const a = document.createElement("a");
@@ -198,12 +223,42 @@ $("importar").onchange = async e => {
     const nuevo = JSON.parse(await archivo.text());
     if (!nuevo.productos) throw new Error();
     if (!await preguntar("Esto reemplaza los datos actuales. ¿Continuar?")) return;
-    datos = Object.assign(vacio(), nuevo);
-    carrito = {}; bloqueado = false;
-    limpiar(); guardar(); pintar();
+    carrito = {}; limpiar();
+    subir(Object.assign(vacio(), nuevo));
   } catch (err) { aviso("Ese archivo no es una copia válida"); }
 };
-pintar();
+$("login").onsubmit = e => {
+  e.preventDefault();
+  signInWithEmailAndPassword(auth, $("correo").value.trim(), $("clave").value)
+    .catch(err => aviso("No se pudo entrar: " + err.code));
+};
+$("salir").onclick = () => signOut(auth);
+onAuthStateChanged(auth, usuario => {
+  parar.forEach(f => f()); parar = [];
+  listo = false; datos = vacio(); carrito = {};
+  $("login").hidden = !!usuario;
+  document.querySelector("main").hidden = !usuario;
+  pintar();
+  if (!usuario) return;
+  let creando = false;
+  parar.push(onSnapshot(REF, {includeMetadataChanges:true}, snap => {
+    if (snap.exists()) {
+      listo = true;
+      Object.assign(datos, snap.data());
+      pintar();
+    } else if (!snap.metadata.fromCache && !creando) {
+      creando = true;
+      // Primera vez: sube lo que ya había en este celular
+      let local = {};
+      try { local = JSON.parse(localStorage.getItem("kiosco") || "{}"); } catch (e) {}
+      subir(Object.assign(vacio(), local));
+    }
+  }, fallo));
+  parar.push(onSnapshot(query(VENTAS, orderBy("id", "desc"), limit(20)), snap => {
+    datos.ventas = snap.docs.map(d => d.data()).reverse();
+    pintar();
+  }, fallo));
+});
 </script>
 </body>
 </html>
