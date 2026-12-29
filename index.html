@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mi kiosco</title>
 <style>
-:root{--fondo:#eef1f4;--caja:#fff;--tinta:#17212b;--marca:#163a5f;--ok:#0f7b4f;--mal:#b3261e;color-scheme:light dark}
+:root{--fondo:#eef1f4;--caja:#fff;--tinta:#17212b;--marca:#5b2a86;--ok:#0f7b4f;--mal:#b3261e;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--fondo:#10161d;--caja:#1b242e;--tinta:#eef1f4;--mal:#ff8a80}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--fondo);color:var(--tinta);font:clamp(16px,1vw + 12px,19px) system-ui,sans-serif}
@@ -15,56 +15,69 @@ details{background:var(--caja);border-radius:10px;margin-bottom:8px;overflow:hid
 summary{padding:16px;font-weight:700;cursor:pointer}
 details[open] summary{background:var(--marca);color:#fff}
 .in{padding:12px;display:grid;gap:8px}
-input,button{font:inherit;width:100%;padding:12px;border-radius:8px;border:1px solid #8895a3}
-input{background:var(--caja);color:var(--tinta)}
+select,input,button{font:inherit;width:100%;padding:12px;border-radius:8px;border:1px solid #8895a3}
+select,input{background:var(--caja);color:var(--tinta)}
 dialog{border:0;border-radius:12px;width:min(90%,360px);background:var(--caja);color:var(--tinta)}
 [hidden]{display:none!important}
 button{border:0;background:var(--marca);color:#fff;font-weight:700;cursor:pointer}
 button.ok{background:var(--ok)}
-button.fila{background:var(--fondo);color:var(--tinta);text-align:left;font-weight:400}
+button.fila{white-space:pre-line;background:var(--fondo);color:var(--tinta);text-align:left;font-weight:400}
 button.bajo{color:var(--mal);font-weight:700}
 .lista{display:grid;gap:6px;max-height:45vh;overflow:auto}
 output{font-size:2.2em;font-weight:700}
+#cierre,#msg{white-space:pre-line}
 </style>
 </head>
 <body>
-<header>Mi kiosco · <span id="hoy"></span></header>
+<header>🏪 <span id="marca">Mi kiosco</span> · <span id="hoy"></span></header>
 <form id="login" style="max-width:360px;margin:auto;padding:20px;display:grid;gap:10px">
   <b>Inicia sesión</b>
   <input id="correo" type="email" placeholder="Correo" required>
   <input id="clave" type="password" placeholder="Contraseña" required>
   <button class="ok">Entrar</button>
+  <p id="estado">Cargando… (versión 3)</p>
 </form>
 <main hidden>
-<details name="ac" open><summary>Vender</summary><div class="in">
-  <input id="buscar" placeholder="Buscar producto">
+<details name="ac" open><summary>🛒 Vender</summary><div class="in">
+  <select id="categoria"></select>
+  <input id="buscar" placeholder="Buscar nombre o código de barras">
   <div class="lista" id="catalogo"></div>
   <b>Ticket (toca una línea para quitar 1)</b>
   <div class="lista" id="ticket"></div>
   <output id="total"></output>
+  <select id="pago"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select>
+  <input id="recibido" type="number" min="0" placeholder="Paga con (opcional)">
+  <b id="vuelto"></b>
   <button class="ok" id="cobrar">Cobrar</button>
 </div></details>
 
-<details name="ac"><summary>Añadir o modificar producto</summary><div class="in">
+<details name="ac"><summary>➕ Añadir o modificar producto</summary><div class="in">
   <input id="nombre" placeholder="Nombre">
   <input id="precio" type="number" min="0" step="1" placeholder="Precio de venta">
   <input id="stock" type="number" min="0" step="1" placeholder="Stock (unidades)">
+  <input id="costo" type="number" min="0" step="1" placeholder="Costo (lo que te cuesta)">
+  <input id="cat" placeholder="Categoría (ej. bebidas)">
+  <input id="codigo" inputmode="numeric" placeholder="Código de barras (opcional)">
   <button class="ok" id="guardar">Guardar producto</button>
   <button id="cancelar">Limpiar formulario</button>
   <b>Toca un producto para modificarlo</b>
   <div class="lista" id="editar"></div>
 </div></details>
 
-<details name="ac"><summary>Eliminar producto</summary><div class="in">
+<details name="ac"><summary>🗑️ Eliminar producto</summary><div class="in">
   <div class="lista" id="borrar"></div>
 </div></details>
 
-<details name="ac"><summary>Mostrar productos</summary><div class="in">
+<details name="ac"><summary>📦 Mostrar productos</summary><div class="in">
   <div class="lista" id="ver"></div>
 </div></details>
 
-<details name="ac"><summary>Resumen y copia de seguridad</summary><div class="in">
+<details name="ac"><summary>📊 Caja, ventas y copia de seguridad</summary><div class="in">
+  <b>Cierre de caja de hoy</b><div id="cierre"></div>
   <b id="general"></b>
+  <input id="nombreKiosco" placeholder="Nombre de tu kiosco">
+  <button id="renombrar">Cambiar nombre</button>
+  <b>Ventas (toca una para anularla)</b>
   <div class="lista" id="historial"></div>
   <button id="exportar">Exportar copia</button>
   <label>Importar copia o datos.json
@@ -77,6 +90,16 @@ output{font-size:2.2em;font-weight:700}
   <button class="ok" id="si">Aceptar</button>
   <p><button id="no">Cancelar</button></p>
 </dialog>
+
+<script>
+// Avisa en pantalla si la app no llega a cargar
+const estado = t => document.getElementById("estado").textContent = t;
+addEventListener("error", e => estado("Error al cargar: " + (e.message || "no se pudo descargar Firebase")), true);
+document.getElementById("login").onsubmit = e => {
+  e.preventDefault();
+  estado("La app no cargó. Ábrela desde tu enlace de GitHub en Chrome, con internet. (versión 3)");
+};
+</script>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
@@ -111,7 +134,7 @@ function preguntar(texto, soloAviso) {
   });
 }
 const aviso = texto => { preguntar(texto, true); };
-const vacio = () => ({productos:{}, dias:{}, ventas:[], total:0});
+const vacio = () => ({ganancias:{}, efectivo:{}, nombre:"Mi kiosco", productos:{}, dias:{}, ventas:[], total:0});
 let datos = vacio(), carrito = {}, editando = null, listo = false, parar = [];
 const P = () => datos.productos;
 const dinero = n => "$" + n.toLocaleString("es-AR");
@@ -122,7 +145,7 @@ const nombres = () => Object.keys(P()).sort();
 const fallo = e => aviso("Error al guardar o leer en la nube: " + e.code);
 const campo = n => new FieldPath("productos", n);
 function subir(copia) {
-  setDoc(REF, {productos:copia.productos, dias:copia.dias, total:copia.total}).catch(fallo);
+  setDoc(REF, {productos:copia.productos, dias:copia.dias, total:copia.total, ganancias:copia.ganancias, efectivo:copia.efectivo, nombre:copia.nombre}).catch(fallo);
   copia.ventas.slice(-400).forEach((v, i) =>
     setDoc(doc(VENTAS, String(v.id || "copia" + i)), {...v, id:v.id || i}).catch(fallo));
 }
@@ -144,7 +167,8 @@ function pintar() {
   ["catalogo","ticket","editar","borrar","ver","historial"].forEach(id => $(id).textContent = "");
   const filtro = $("buscar").value.trim().toLowerCase();
   for (const n of nombres()) {
-    if (n.includes(filtro)) producto("catalogo", n, () => agregar(n));
+    const p = P()[n], cat = $("categoria").value;
+    if ((!cat || p.categoria === cat) && [n, p.categoria, p.codigo].join(" ").toLowerCase().includes(filtro)) producto("catalogo", n, () => agregar(n));
     producto("editar", n, () => cargar(n));
     producto("borrar", n, () => eliminar(n));
     producto("ver", n, null);
@@ -154,7 +178,17 @@ function pintar() {
       if (--carrito[n] < 1) delete carrito[n];
       pintar();
     });
-  datos.ventas.slice(-20).reverse().forEach(v => fila("historial", `${v.hora} · ${dinero(v.monto)}`));
+  [...datos.ventas].reverse().forEach(v => fila("historial",
+    `${v.anulada ? "❌ ANULADA · " : ""}${v.hora} · ${dinero(v.monto)} · ${v.pago || ""}\n` +
+    (v.items || []).map(i => `${i.c} x ${titulo(i.n)}`).join(", "), () => anular(v)));
+  const hoy = fecha(), vendido = datos.dias[hoy] || 0, efe = datos.efectivo[hoy] || 0;
+  $("cierre").textContent = `Efectivo: ${dinero(efe)}\nTransferencia y otros: ${dinero(vendido - efe)}\nTotal: ${dinero(vendido)}\nGanancia (productos con costo): ${dinero(datos.ganancias[hoy] || 0)}`;
+  $("marca").textContent = datos.nombre;
+  const elegida = $("categoria").value;
+  $("categoria").replaceChildren(new Option("Todas las categorías", ""),
+    ...[...new Set(Object.values(P()).map(p => p.categoria).filter(Boolean))].sort().map(c => new Option(c, c)));
+  $("categoria").value = elegida;
+  vuelto();
   $("total").textContent = dinero(suma());
   $("hoy").textContent = "Hoy " + dinero(datos.dias[fecha()] || 0);
   $("general").textContent = "Total vendido: " + dinero(datos.total);
@@ -166,13 +200,16 @@ function agregar(n) {
 }
 function limpiar() {
   editando = null;
-  ["nombre","precio","stock"].forEach(id => $(id).value = "");
+  ["nombre","precio","stock","costo","cat","codigo"].forEach(id => $(id).value = "");
 }
 function cargar(n) {
   editando = n;
   $("nombre").value = n;
   $("precio").value = P()[n].precio;
   $("stock").value = P()[n].stock;
+  $("costo").value = P()[n].costo || "";
+  $("cat").value = P()[n].categoria || "";
+  $("codigo").value = P()[n].codigo || "";
   $("nombre").scrollIntoView({block:"center"});
 }
 async function eliminar(n) {
@@ -189,25 +226,66 @@ $("guardar").onclick = () => {
   if (!n || !valores.every(v => /^\d+$/.test(v))) return aviso("Completa nombre, precio y stock (enteros)");
   if (n !== editando && Object.hasOwn(P(), n)) return aviso("Ese producto ya existe: tócalo en la lista para modificarlo");
   if (!listo) return aviso("Todavía se están cargando los datos");
-  const cambios = [campo(n), {precio:+valores[0], stock:+valores[1]}];
+  const cambios = [campo(n), {precio:+valores[0], stock:+valores[1], costo:+$("costo").value || 0, categoria:$("cat").value.trim().toLowerCase(), codigo:$("codigo").value.trim()}];
   if (editando && editando !== n) { cambios.push(campo(editando), deleteField()); delete carrito[editando]; }
   limpiar();
   updateDoc(REF, ...cambios).catch(fallo);
 };
-$("cobrar").onclick = async () => {
-  const items = Object.entries(carrito);
-  if (!items.length) return;
-  if (items.some(([n, c]) => c > P()[n].stock)) return aviso("Stock insuficiente, revisa el ticket");
-  const monto = suma();
-  if (!await preguntar(`¿Cobrar ${dinero(monto)}?`)) return;
-  const lote = writeBatch(db), id = Date.now();
-  const cambios = [new FieldPath("total"), increment(monto), new FieldPath("dias", fecha()), increment(monto)];
-  items.forEach(([n, c]) => cambios.push(new FieldPath("productos", n, "stock"), increment(-c)));
+function vuelto() {
+  const paga = +$("recibido").value;
+  $("recibido").hidden = $("pago").value !== "efectivo";
+  $("vuelto").textContent = paga && !$("recibido").hidden ? (paga >= suma() ? "Vuelto: " + dinero(paga - suma()) : "Falta: " + dinero(suma() - paga)) : "";
+}
+// signo 1 registra la venta, -1 la anula
+function mover(lote, v, signo) {
+  const m = increment(signo * v.monto);
+  const cambios = [new FieldPath("total"), m, new FieldPath("dias", v.dia), m,
+    new FieldPath("ganancias", v.dia), increment(signo * v.ganancia)];
+  if (v.pago === "efectivo") cambios.push(new FieldPath("efectivo", v.dia), m);
+  v.items.forEach(i => {
+    if (Object.hasOwn(P(), i.n)) cambios.push(new FieldPath("productos", i.n, "stock"), increment(-signo * i.c));
+  });
   lote.update(REF, ...cambios);
-  lote.set(doc(VENTAS, String(id)), {id, monto, hora:new Date().toLocaleString("es-AR", {dateStyle:"short", timeStyle:"short"})});
+}
+$("cobrar").onclick = async () => {
+  const items = Object.entries(carrito).map(([n, c]) => ({n, c, precio:P()[n].precio, costo:P()[n].costo || 0}));
+  if (!items.length) return;
+  if (items.some(i => i.c > P()[i.n].stock)) return aviso("Stock insuficiente, revisa el ticket");
+  const monto = suma(), pago = $("pago").value, paga = +$("recibido").value;
+  if (pago === "efectivo" && paga && paga < monto) return aviso("El dinero recibido no alcanza");
+  const cambio = pago === "efectivo" && paga ? `\nVuelto: ${dinero(paga - monto)}` : "";
+  if (!await preguntar(`¿Cobrar ${dinero(monto)} (${pago})?${cambio}`)) return;
+  const id = Date.now(), lote = writeBatch(db);
+  const v = {id, monto, pago, items, dia:fecha(), anulada:false,
+    ganancia:items.reduce((t, i) => t + (i.costo ? (i.precio - i.costo) * i.c : 0), 0),
+    hora:new Date().toLocaleString("es-AR", {dateStyle:"short", timeStyle:"short"})};
+  mover(lote, v, 1);
+  lote.set(doc(VENTAS, String(id)), v);
   carrito = {};
+  $("recibido").value = "";
   lote.commit().catch(fallo);
   pintar();
+};
+async function anular(v) {
+  if (v.anulada) return;
+  if (!v.items) return aviso("Las ventas antiguas no guardaron detalle y no se pueden anular");
+  if (!await preguntar(`¿Anular la venta de ${dinero(v.monto)}? Se devuelve el stock.`)) return;
+  const lote = writeBatch(db);
+  mover(lote, v, -1);
+  lote.update(doc(VENTAS, String(v.id)), {anulada:true});
+  lote.commit().catch(fallo);
+}
+$("recibido").oninput = vuelto;
+$("pago").onchange = vuelto;
+$("categoria").onchange = pintar;
+$("buscar").onkeydown = e => {
+  const codigo = $("buscar").value.trim();
+  const n = e.key === "Enter" && codigo && nombres().find(x => P()[x].codigo === codigo);
+  if (n) { $("buscar").value = ""; agregar(n); }
+};
+$("renombrar").onclick = () => {
+  const nombre = $("nombreKiosco").value.trim();
+  if (nombre && listo) updateDoc(REF, {nombre}).catch(fallo);
 };
 $("exportar").onclick = () => {
   const a = document.createElement("a");
@@ -227,10 +305,13 @@ $("importar").onchange = async e => {
     subir(Object.assign(vacio(), nuevo));
   } catch (err) { aviso("Ese archivo no es una copia válida"); }
 };
+estado("Lista para entrar (versión 3)");
 $("login").onsubmit = e => {
   e.preventDefault();
+  estado("Entrando…");
   signInWithEmailAndPassword(auth, $("correo").value.trim(), $("clave").value)
-    .catch(err => aviso("No se pudo entrar: " + err.code));
+    .then(() => estado("Lista para entrar (versión 3)"))
+    .catch(err => { estado("No se pudo entrar: " + err.code); aviso("No se pudo entrar: " + err.code); });
 };
 $("salir").onclick = () => signOut(auth);
 onAuthStateChanged(auth, usuario => {
@@ -254,7 +335,7 @@ onAuthStateChanged(auth, usuario => {
       subir(Object.assign(vacio(), local));
     }
   }, fallo));
-  parar.push(onSnapshot(query(VENTAS, orderBy("id", "desc"), limit(20)), snap => {
+  parar.push(onSnapshot(query(VENTAS, orderBy("id", "desc"), limit(50)), snap => {
     datos.ventas = snap.docs.map(d => d.data()).reverse();
     pintar();
   }, fallo));
