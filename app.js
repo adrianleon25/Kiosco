@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, initializeAuth, inMemoryPersistence, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider, initializeAuth, inMemoryPersistence, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, query, orderBy, limit, onSnapshot, setDoc, updateDoc, writeBatch, increment, deleteField, FieldPath, where } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const app = initializeApp({
@@ -222,12 +222,53 @@ $("login").onsubmit = e => {
 };
 $("salir").onclick = () => signOut(auth);
 function detener(lista) { lista.forEach(f => f()); lista.length = 0; }
+function cerrarMenus() { $("menu").hidden = true; $("cuenta").hidden = true; }
+function ir(pagina) {
+  document.querySelectorAll("main details").forEach(d => d.open = d === pagina);
+  $("inicio").hidden = !!pagina;
+  cerrarMenus();
+  scrollTo(0, 0);
+}
+function armarMenu() {
+  $("menu").textContent = ""; $("accesos").textContent = "";
+  fila("menu", "🏠 Inicio", () => ir(null));
+  document.querySelectorAll("main details:not([hidden])").forEach(d => {
+    const texto = d.querySelector("summary").textContent;
+    fila("menu", texto, () => ir(d));
+    fila("accesos", texto, () => ir(d));
+  });
+  document.querySelectorAll("#menu button, #accesos button").forEach(b => b.className = "");
+  $("saludo").textContent = "Hola, " + yo.nombre;
+  $("btnMenu").hidden = $("btnCuenta").hidden = false;
+}
+$("btnMenu").onclick = () => { $("cuenta").hidden = true; $("menu").hidden = !$("menu").hidden; };
+$("btnCuenta").onclick = () => { $("menu").hidden = true; $("cuenta").hidden = !$("cuenta").hidden; };
+document.querySelector("main").onclick = e => { if (!e.target.closest("#accesos")) cerrarMenus(); };
+$("cambiarClave").onclick = () => {
+  cerrarMenus();
+  ["actual","nueva","repetir"].forEach(id => $(id).value = "");
+  $("dlgClave").showModal();
+};
+$("noClave").onclick = () => $("dlgClave").close();
+$("okClave").onclick = async () => {
+  const actual = $("actual").value, nueva = $("nueva").value;
+  $("dlgClave").close();
+  if (nueva.length < 6 || nueva !== $("repetir").value) return aviso("La nueva contraseña debe tener 6 o más y coincidir en ambos campos");
+  try {
+    const u = auth.currentUser;
+    await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, actual));
+    await updatePassword(u, nueva);
+    aviso("Contraseña cambiada");
+  } catch (e) { aviso("No se pudo cambiar: " + e.code); }
+};
+
 function entrar(usuario) {
   const admin = yo.rol === "admin";
   document.querySelector("main").hidden = false;
   document.querySelectorAll(".admin").forEach(e => e.hidden = !admin);
   document.querySelectorAll(".dep").forEach(e => e.hidden = admin);
-  document.querySelectorAll("details").forEach((d, i) => d.open = i === 0);
+  armarMenu();
+  ir(null);
   $("quien").textContent = `${yo.nombre} · ${admin ? "Administrador" : "Dependiente"}`;
   let creando = false;
   datosActivos.push(onSnapshot(REF, {includeMetadataChanges:true}, snap => {
@@ -284,6 +325,9 @@ onAuthStateChanged(auth, usuario => {
   mostrarLogin();
   $("login").hidden = !!usuario;
   document.querySelector("main").hidden = true;
+  $("btnMenu").hidden = $("btnCuenta").hidden = true;
+  cerrarMenus();
+  $("clave").value = "";
   pintar();
   if (!usuario) return;
   if (usuario.uid === DUENO) {

@@ -21,3 +21,15 @@ output{font-size:2.2em;font-weight:700}
 #cierre,#msg{white-space:pre-line}
 #login.cargando>:not(#estado){display:none}
 #login.cargando>#estado{text-align:center}
+
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;z-index:3}
+header button{width:auto;background:transparent;font-size:1.5em;padding:0 8px}
+#menu,#cuenta{position:fixed;top:68px;z-index:2;background:var(--caja);padding:10px;display:grid;gap:8px;align-content:start;overflow:auto;box-shadow:0 8px 24px #0006}
+#menu{left:0;bottom:0;width:min(80%,300px)}
+#cuenta{right:8px;width:min(80%,260px);border-radius:10px}
+#menu button{text-align:left}
+#accesos{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+#accesos button{padding:24px 8px}
+main details:not([open]){display:none}
+main summary{pointer-events:none;list-style:none}
+#dlgClave[open]{display:grid;gap:8px}

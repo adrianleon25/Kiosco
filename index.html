@@ -7,19 +7,42 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js">
 <title>Mi kiosco</title>
-<link rel="stylesheet" href="estilos.css?v=7">
+<link rel="stylesheet" href="estilos.css?v=8">
 </head>
 <body>
-<header>🏪 <span id="marca">Mi kiosco</span> · <span id="hoy"></span></header>
+<header>
+  <button id="btnMenu" aria-label="Menú" hidden>☰</button>
+  <div>🏪 <span id="marca">Mi kiosco</span></div>
+  <button id="btnCuenta" aria-label="Mi cuenta" hidden>👤</button>
+</header>
+<nav id="menu" hidden></nav>
+<div id="cuenta" hidden>
+  <b id="quien"></b>
+  <button id="cambiarClave">Cambiar contraseña</button>
+  <button id="salir">Cerrar sesión</button>
+</div>
+<dialog id="dlgClave">
+  <b>Cambiar contraseña</b>
+  <input id="actual" type="password" autocomplete="current-password" placeholder="Contraseña actual">
+  <input id="nueva" type="password" autocomplete="new-password" placeholder="Nueva (mínimo 6)">
+  <input id="repetir" type="password" autocomplete="new-password" placeholder="Repite la nueva">
+  <button class="ok" id="okClave">Guardar</button>
+  <button id="noClave">Cancelar</button>
+</dialog>
 <form id="login" class="cargando" style="max-width:360px;margin:auto;padding:20px;display:grid;gap:10px">
   <b>Inicia sesión</b>
   <input id="correo" type="email" placeholder="Correo" required>
   <input id="clave" type="password" placeholder="Contraseña" required>
   <button class="ok">Entrar</button>
-  <p id="estado">Cargando… (versión 7)</p>
+  <p id="estado">Cargando… (versión 8)</p>
 </form>
 <main hidden>
-<details name="ac" open><summary>🛒 Vender</summary><div class="in">
+<section id="inicio">
+  <h2 id="saludo"></h2>
+  <p class="admin" hidden>Vendido hoy: <b id="hoy"></b></p>
+  <div id="accesos"></div>
+</section>
+<details name="ac"><summary>🛒 Vender</summary><div class="in">
   <select id="categoria"></select>
   <input id="buscar" placeholder="Buscar nombre o código de barras">
   <input id="cantidad" type="number" inputmode="numeric" min="1" step="1" placeholder="Cantidad (vacío = 1); luego toca el producto">
@@ -79,8 +102,6 @@
   <b>Toca un usuario para quitar o devolver el acceso</b>
   <div class="lista" id="usuarios"></div>
 </div></details>
-  <b id="quien"></b>
-  <button id="salir">Cerrar sesión</button>
 </main>
 
 <dialog id="dlg"><p id="msg"></p>
@@ -88,8 +109,8 @@
   <p><button id="no">Cancelar</button></p>
 </dialog>
 
-<script src="inicio.js?v=7"></script>
+<script src="inicio.js?v=8"></script>
 
-<script type="module" src="app.js?v=7"></script>
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>
