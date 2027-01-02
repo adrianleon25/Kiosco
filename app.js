@@ -111,12 +111,21 @@ function agregar(n) {
   $("cantidad").value = "";
   pintar();
 }
+// Nuevo: un solo lugar. Al modificar: se corrigen las dos existencias
+function modoForm() {
+  $("destino").hidden = !!editando;
+  $("enAlmacen").hidden = !editando;
+  $("stock").placeholder = editando ? "Cantidad en punto de venta" : "Cantidad";
+}
 function limpiar() {
   editando = null;
+  $("destino").value = "";
+  modoForm();
   ["nombre","precio","stock","enAlmacen","costo","cat","codigo"].forEach(id => $(id).value = "");
 }
 function cargar(n) {
   editando = n;
+  modoForm();
   $("nombre").value = n;
   $("precio").value = P()[n].precio;
   $("stock").value = P()[n].stock;
@@ -140,12 +149,16 @@ $("guardar").onclick = () => {
   if (!n || !valores.every(v => /^\d+$/.test(v))) return aviso("Completa nombre, precio y stock (enteros)");
   if (n !== editando && Object.hasOwn(P(), n)) return aviso("Ese producto ya existe: tócalo en la lista para modificarlo");
   if (!listo) return aviso("Todavía se están cargando los datos");
-  const cambios = [campo(n), {precio:+valores[0], stock:+valores[1], almacen:Number($("enAlmacen").value) || 0, costo:+$("costo").value || 0, categoria:$("cat").value.trim().toLowerCase(), codigo:$("codigo").value.trim()}];
+  const destino = $("destino").value;
+  if (!editando && !destino) return aviso("Elige dónde registrar el producto: almacén o punto de venta");
+  const punto = editando || destino === "stock" ? +valores[1] : 0;
+  const deposito = editando ? Number($("enAlmacen").value) || 0 : destino === "almacen" ? +valores[1] : 0;
+  const cambios = [campo(n), {precio:+valores[0], stock:punto, almacen:deposito, costo:+$("costo").value || 0, categoria:$("cat").value.trim().toLowerCase(), codigo:$("codigo").value.trim()}];
   if (editando && editando !== n) { cambios.push(campo(editando), deleteField()); delete carrito[editando]; }
   if (!/^\d*$/.test($("enAlmacen").value)) return aviso("La cantidad en almacén debe ser un número entero");
   if (!editando) {
     const lote = writeBatch(db);
-    [["entradaPunto", +valores[1]], ["entradaAlmacen", Number($("enAlmacen").value)]].forEach(([tipo, c], k) => {
+    [["entradaPunto", punto], ["entradaAlmacen", deposito]].forEach(([tipo, c], k) => {
       if (c > 0) anotar(lote, tipo, n, c, "Producto nuevo", k);
     });
     lote.commit().catch(fallo);

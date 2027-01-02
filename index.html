@@ -7,7 +7,7 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js">
 <title>Mi kiosco</title>
-<link rel="stylesheet" href="estilos.css?v=15">
+<link rel="stylesheet" href="estilos.css?v=16">
 </head>
 <body>
 <header>
@@ -66,8 +66,9 @@
 <details class="admin" hidden name="ac"><summary>➕ Añadir o modificar producto</summary><div class="in">
   <input id="nombre" placeholder="Nombre">
   <input id="precio" type="number" min="0" step="1" placeholder="Precio de venta">
-  <input id="stock" type="number" min="0" step="1" placeholder="Cantidad en punto de venta">
-  <input id="enAlmacen" type="number" min="0" step="1" placeholder="Cantidad en almacén">
+  <select id="destino"><option value="">¿Dónde se registra? Elige</option><option value="almacen">Almacén</option><option value="stock">Punto de venta</option></select>
+  <input id="stock" type="number" min="0" step="1" placeholder="Cantidad">
+  <input id="enAlmacen" type="number" min="0" step="1" placeholder="Cantidad en almacén" hidden>
   <input id="costo" type="number" min="0" step="1" placeholder="Costo (lo que te cuesta)">
   <input id="cat" placeholder="Categoría (ej. bebidas)">
   <input id="codigo" inputmode="numeric" placeholder="Código de barras (opcional)">
@@ -159,8 +160,8 @@
   <p><button id="no">Cancelar</button></p>
 </dialog>
 
-<script src="inicio.js?v=15"></script>
+<script src="inicio.js?v=16"></script>
 
-<script type="module" src="app.js?v=15"></script>
+<script type="module" src="app.js?v=16"></script>
 </body>
 </html>
