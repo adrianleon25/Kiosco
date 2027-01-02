@@ -35,8 +35,7 @@ main summary{pointer-events:none;list-style:none}
 #dlgClave[open]{display:grid;gap:8px}
 
 main details{position:relative}
-.cerrar{position:absolute;top:8px;right:8px;width:44px;height:40px;padding:0;background:var(--mal);color:#fff}
-@media (prefers-color-scheme:dark){.cerrar{color:#000}}
+.cerrar{position:absolute;top:0;right:4px;width:48px;height:52px;padding:0;background:transparent;color:#fff;font-size:1.7em;font-weight:900;line-height:1}
 #informe{display:none}
 @media print{
  body{background:#fff;color:#000;font-size:10px}
