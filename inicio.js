@@ -8,3 +8,6 @@ document.getElementById("login").onsubmit = e => {
   e.preventDefault();
   estado("La app no cargó. Ábrela desde tu enlace de GitHub en Chrome, con internet. (versión 7)");
 };
+
+// Guarda la app en el celular para abrirla sin internet
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

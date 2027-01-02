@@ -14,7 +14,8 @@ const auth = getAuth(app);
 // Segunda conexión: permite crear usuarios sin cerrar tu sesión
 let authAlta = null; // se crea solo al dar de alta un usuario
 const DUENO = "tbi11UH9vqcj5OTEwMlAHI5Xeuu2";
-let yo = null, datosActivos = [];
+let yo = null, datosActivos = [], fiados = [];
+const cliente = v => v.cliente ? `\n👤 ${v.cliente.nombre} · ${v.cliente.tel}${v.cliente.dir ? " · " + v.cliente.dir : ""} · ID ${v.id}` : "";
 const db = initializeFirestore(app, {localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})});
 const REF = doc(db, "kiosco", "datos");
 const VENTAS = collection(db, "kiosco", "datos", "ventas");
@@ -80,12 +81,12 @@ function pintar() {
     });
   [...datos.ventas].reverse().forEach(v => fila("historial",
     `${v.anulada ? "❌ ANULADA · " : ""}${v.hora} · ${dinero(v.monto)} · ${v.pago || ""} · ${v.vendedor || ""}\n` +
-    (v.items || []).map(i => `${i.c} x ${titulo(i.n)}`).join(", "), () => anular(v)));
+    (v.items || []).map(i => `${i.c} x ${titulo(i.n)}`).join(", ") + cliente(v), () => anular(v)));
   datos.ventas.filter(v => yo && v.uid === yo.uid).reverse().forEach(v => fila("mias",
-    `${v.anulada ? "❌ ANULADA · " : ""}${v.hora} · ${dinero(v.monto)} · ${v.pago}\n` + v.items.map(i => `${i.c} x ${titulo(i.n)}`).join(", ")));
+    `${v.anulada ? "❌ ANULADA · " : ""}${v.hora} · ${dinero(v.monto)} · ${v.pago}\n` + v.items.map(i => `${i.c} x ${titulo(i.n)}`).join(", ") + cliente(v)));
   $("miTotal").textContent = "Total: " + dinero(datos.ventas.filter(v => !v.anulada).reduce((t, v) => t + v.monto, 0));
   const hoy = fecha(), vendido = datos.dias[hoy] || 0, efe = datos.efectivo[hoy] || 0;
-  $("cierre").textContent = `Efectivo: ${dinero(efe)}\nTransferencia y otros: ${dinero(vendido - efe)}\nTotal: ${dinero(vendido)}\nGanancia del día: ${dinero(datos.ganancias[hoy] || 0)}\nGanancia acumulada: ${dinero(Object.values(datos.ganancias).reduce((a, b) => a + b, 0))}`;
+  $("cierre").textContent = `Efectivo: ${dinero(efe)}\nTransferencia: ${dinero(vendido - efe - fiadoHoy())}\nFiado: ${dinero(fiadoHoy())}\nDeudas cobradas hoy en efectivo: ${dinero(cobrado(hoy, "efectivo"))}\nDeudas cobradas hoy por transferencia: ${dinero(cobrado(hoy, "transferencia"))}\nTotal: ${dinero(vendido)}\nGanancia del día: ${dinero(datos.ganancias[hoy] || 0)}\nGanancia acumulada: ${dinero(Object.values(datos.ganancias).reduce((a, b) => a + b, 0))}`;
   $("marca").textContent = datos.nombre;
   const elegida = $("categoria").value;
   $("categoria").replaceChildren(new Option("Todas las categorías", ""),
@@ -141,6 +142,8 @@ $("guardar").onclick = () => {
 function vuelto() {
   const paga = +$("recibido").value;
   $("recibido").hidden = $("pago").value !== "efectivo";
+  $("cNombre").hidden = $("cTel").hidden = $("pago").value === "efectivo";
+  $("cDir").hidden = $("pago").value !== "fiado";
   $("vuelto").textContent = paga && !$("recibido").hidden ? (paga >= suma() ? "Vuelto: " + dinero(paga - suma()) : "Falta: " + dinero(suma() - paga)) : "";
 }
 // signo 1 registra la venta, -1 la anula
@@ -160,17 +163,24 @@ $("cobrar").onclick = async () => {
   if (items.some(i => i.c > P()[i.n].stock)) return aviso("Stock insuficiente, revisa el ticket");
   const monto = suma(), pago = $("pago").value, paga = +$("recibido").value;
   if (pago === "efectivo" && paga && paga < monto) return aviso("El dinero recibido no alcanza");
+  let datosCliente = null;
+  if (pago !== "efectivo") {
+    datosCliente = {nombre:$("cNombre").value.trim(), tel:$("cTel").value.trim(), dir:pago === "fiado" ? $("cDir").value.trim() : ""};
+    if (!datosCliente.nombre || datosCliente.tel.replace(/\D/g, "").length < 7) return aviso("Escribe el nombre y un número de celular válido del cliente");
+  }
   const cambio = pago === "efectivo" && paga ? `\nVuelto: ${dinero(paga - monto)}` : "";
   if (!await preguntar(`¿Cobrar ${dinero(monto)} (${pago})?${cambio}`)) return;
   const id = Date.now(), lote = writeBatch(db);
-  const v = {id, uid:yo.uid, vendedor:yo.nombre, monto, pago, items, dia:fecha(), anulada:false,
+  const v = {id, cliente:datosCliente, uid:yo.uid, vendedor:yo.nombre, monto, pago, items, dia:fecha(), anulada:false,
     ganancia:items.reduce((t, i) => t + (i.costo ? (i.precio - i.costo) * i.c : 0), 0),
     hora:new Date().toLocaleString("es-AR", {dateStyle:"short", timeStyle:"short"})};
   mover(lote, v, 1);
   lote.set(doc(VENTAS, String(id)), v);
   carrito = {};
-  $("recibido").value = "";
+  ["recibido","cNombre","cTel","cDir"].forEach(k => $(k).value = "");
+  $("pago").value = "efectivo";
   lote.commit().catch(fallo);
+  aviso(`Venta registrada. ID de compra: ${id}`);
   pintar();
 };
 async function anular(v) {
@@ -272,7 +282,7 @@ document.querySelectorAll("main details").forEach(d => {
 
 // Reportes
 let informe = [];
-const COLUMNAS = ["Fecha","Hora","N.º venta","Trabajador","Pago","Estado","Producto","Cantidad","Precio","Subtotal","Total venta","Ganancia venta"];
+const COLUMNAS = ["Fecha","Hora","N.º venta","Trabajador","Pago","Estado","Producto","Cantidad","Precio","Subtotal","Total venta","Ganancia venta","Cliente","Celular","Dirección","Deuda pagada"];
 const marcaTiempo = t => new Date(t);
 function elegidas() {
   const u = $("vendedor").value;
@@ -283,14 +293,16 @@ function filas() {
     marcaTiempo(v.id).toLocaleDateString("es-AR"), marcaTiempo(v.id).toLocaleTimeString("es-AR", {hour:"2-digit", minute:"2-digit"}),
     String(v.id), v.vendedor || "Sin registrar", v.pago || "", v.anulada ? "Anulada" : "Válida",
     titulo(i.n), i.c, i.precio, i.c === "" ? "" : i.c * i.precio,
-    k ? "" : v.monto, k ? "" : (v.ganancia || 0)]));
+    k ? "" : v.monto, k ? "" : (v.ganancia || 0),
+    v.cliente?.nombre || "", v.cliente?.tel || "", v.cliente?.dir || "", v.pago !== "fiado" ? "" : v.diaPago ? `${v.diaPago} (${v.pagadoCon})` : "Pendiente"]));
 }
 function resumenInforme() {
   const ok = elegidas().filter(v => !v.anulada);
   const suma = (l, campo) => l.reduce((t, v) => t + (v[campo] || 0), 0);
   const efe = suma(ok.filter(v => v.pago === "efectivo"), "monto");
   return [`Ventas válidas: ${ok.length}`, `Total: ${dinero(suma(ok, "monto"))}`, `Efectivo: ${dinero(efe)}`,
-    `Transferencia y otros: ${dinero(suma(ok, "monto") - efe)}`, `Ganancia: ${dinero(suma(ok, "ganancia"))}`];
+    `Transferencia: ${dinero(suma(ok.filter(v => v.pago === "transferencia"), "monto"))}`,
+    `Fiado: ${dinero(suma(ok.filter(v => v.pago === "fiado"), "monto"))}`, `Ganancia: ${dinero(suma(ok, "ganancia"))}`];
 }
 const encabezado = () => `${datos.nombre} · Estado de ventas ${$("rTotales").dataset.periodo} · ${$("vendedor").selectedOptions[0].text}`;
 function mostrarInforme() {
@@ -298,7 +310,7 @@ function mostrarInforme() {
   $("rTotales").textContent = resumenInforme().join("\n");
   elegidas().forEach(v => fila("rLista",
     `${v.anulada ? "❌ ANULADA · " : ""}${marcaTiempo(v.id).toLocaleDateString("es-AR")} ${v.hora.split(" ").pop()} · ${dinero(v.monto)} · ${v.pago || ""} · ${v.vendedor || "Sin registrar"}\n` +
-    (v.items || []).map(i => `${i.c} x ${titulo(i.n)} (${dinero(i.precio)})`).join(", "), null));
+    (v.items || []).map(i => `${i.c} x ${titulo(i.n)} (${dinero(i.precio)})`).join(", ") + cliente(v), null));
 }
 function borrarInforme() {
   informe = []; $("rLista").textContent = ""; $("rTotales").textContent = ""; $("rTotales").dataset.periodo = "";
@@ -381,6 +393,33 @@ $("imprimir").onclick = () => {
   print();
 };
 
+// Fiado
+const sumar = l => l.reduce((t, v) => t + v.monto, 0);
+const fiadoHoy = () => sumar(fiados.filter(v => !v.anulada && v.dia === fecha()));
+const cobrado = (dia, medio) => sumar(fiados.filter(v => !v.anulada && v.diaPago === dia && v.pagadoCon === medio));
+function pintarDeudas() {
+  $("deudas").textContent = "";
+  const deben = fiados.filter(v => !v.anulada && !v.diaPago).sort((a, b) => a.id - b.id);
+  $("dTotal").textContent = "Te deben: " + dinero(sumar(deben));
+  deben.forEach(v => fila("deudas", `${v.hora} · ${dinero(v.monto)}${cliente(v)}\n` + v.items.map(i => `${i.c} x ${titulo(i.n)}`).join(", "), () => pagar(v)));
+}
+async function pagar(v) {
+  const medio = $("cobroCon").value;
+  if (!await preguntar(`¿${v.cliente.nombre} pagó ${dinero(v.monto)} en ${medio}?`)) return;
+  updateDoc(doc(VENTAS, String(v.id)), {diaPago:fecha(), pagadoCon:medio}).catch(fallo);
+}
+
+// Estado de conexión y de datos por enviar
+const pendientes = {datos:false, ventas:false};
+function estadoRed() {
+  const falta = pendientes.datos || pendientes.ventas;
+  $("red").hidden = !yo;
+  $("red").textContent = !navigator.onLine ? "🔴 Sin internet" + (falta ? " · hay datos por enviar" : " · puedes seguir vendiendo")
+    : falta ? "🟡 Enviando datos… no borres los datos del navegador" : "🟢 Sin envíos pendientes";
+}
+addEventListener("online", estadoRed);
+addEventListener("offline", estadoRed);
+
 function entrar(usuario) {
   const admin = yo.rol === "admin";
   document.querySelector("main").hidden = false;
@@ -391,6 +430,7 @@ function entrar(usuario) {
   $("quien").textContent = `${yo.nombre} · ${admin ? "Administrador" : "Dependiente"}`;
   let creando = false;
   datosActivos.push(onSnapshot(REF, {includeMetadataChanges:true}, snap => {
+    pendientes.datos = snap.metadata.hasPendingWrites; estadoRed();
     if (snap.exists()) {
       listo = true;
       Object.assign(datos, snap.data());
@@ -404,9 +444,14 @@ function entrar(usuario) {
   }, fallo));
   const consulta = admin ? query(VENTAS, orderBy("id", "desc"), limit(50))
     : query(VENTAS, where("uid", "==", usuario.uid), where("dia", "==", fecha()));
-  datosActivos.push(onSnapshot(consulta, snap => {
+  datosActivos.push(onSnapshot(consulta, {includeMetadataChanges:true}, snap => {
+    pendientes.ventas = snap.metadata.hasPendingWrites; estadoRed();
     datos.ventas = snap.docs.map(d => d.data()).sort((a, b) => a.id - b.id);
     pintar();
+  }, fallo));
+  if (admin) datosActivos.push(onSnapshot(query(VENTAS, where("pago", "==", "fiado")), snap => {
+    fiados = snap.docs.map(d => d.data());
+    pintarDeudas(); pintar();
   }, fallo));
   if (admin) datosActivos.push(onSnapshot(collection(db, "usuarios"), snap => {
     $("usuarios").textContent = "";
@@ -444,7 +489,7 @@ onAuthStateChanged(auth, usuario => {
   mostrarLogin();
   $("login").hidden = !!usuario;
   document.querySelector("main").hidden = true;
-  borrarInforme(); $("informe").textContent = "";
+  borrarInforme(); $("informe").textContent = ""; pendientes.datos = pendientes.ventas = false; estadoRed(); fiados = []; pintarDeudas();
   $("btnMenu").hidden = $("btnCuenta").hidden = true;
   cerrarMenus();
   $("clave").value = "";

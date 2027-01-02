@@ -7,7 +7,7 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js">
 <title>Mi kiosco</title>
-<link rel="stylesheet" href="estilos.css?v=10">
+<link rel="stylesheet" href="estilos.css?v=12">
 </head>
 <body>
 <header>
@@ -15,6 +15,7 @@
   <div>🏪 <span id="marca">Mi kiosco</span></div>
   <button id="btnCuenta" aria-label="Mi cuenta" hidden>👤</button>
 </header>
+<div id="red" style="text-align:center;font-size:.85em;padding:4px" hidden></div>
 <nav id="menu" hidden></nav>
 <div id="cuenta" hidden>
   <b id="quien"></b>
@@ -35,7 +36,7 @@
   <input id="correo" type="email" placeholder="Correo" required>
   <input id="clave" type="password" placeholder="Contraseña" required>
   <button class="ok">Entrar</button>
-  <p id="estado">Cargando… (versión 10)</p>
+  <p id="estado">Cargando… (versión 11)</p>
 </form>
 <main hidden>
 <section id="inicio">
@@ -51,7 +52,10 @@
   <b>Ticket (toca una línea para quitarla)</b>
   <div class="lista" id="ticket"></div>
   <output id="total"></output>
-  <select id="pago"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select>
+  <select id="pago"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="fiado">Fiado (debe)</option></select>
+  <input id="cNombre" placeholder="Nombre del cliente" hidden>
+  <input id="cTel" type="tel" placeholder="Número de celular" hidden>
+  <input id="cDir" placeholder="Dirección (opcional)" hidden>
   <input id="recibido" type="number" min="0" placeholder="Paga con (opcional)">
   <b id="vuelto"></b>
   <button class="ok" id="cobrar">Cobrar</button>
@@ -94,6 +98,14 @@
   <div class="lista" id="mias"></div>
 </div></details>
 
+<details name="ac" class="admin" hidden><summary>📒 Deudas (fiado)</summary><div class="in">
+  <b id="dTotal"></b>
+  <label>Al cobrar, me pagan con
+    <select id="cobroCon"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select></label>
+  <b>Toca una deuda cuando la paguen</b>
+  <div class="lista" id="deudas"></div>
+</div></details>
+
 <details name="ac" class="admin" hidden><summary>📄 Reportes de ventas</summary><div class="in">
   <select id="tipo"><option value="dia">Un día</option><option value="mes">Un mes</option><option value="rango">Varios días</option></select>
   <label>Fecha / desde <input id="desde" type="date"></label>
@@ -124,8 +136,8 @@
   <p><button id="no">Cancelar</button></p>
 </dialog>
 
-<script src="inicio.js?v=10"></script>
+<script src="inicio.js?v=12"></script>
 
-<script type="module" src="app.js?v=10"></script>
+<script type="module" src="app.js?v=12"></script>
 </body>
 </html>
