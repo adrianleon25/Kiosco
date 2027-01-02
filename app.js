@@ -15,7 +15,7 @@ const auth = getAuth(app);
 let authAlta = null; // se crea solo al dar de alta un usuario
 const DUENO = "tbi11UH9vqcj5OTEwMlAHI5Xeuu2";
 let yo = null, datosActivos = [], fiados = [];
-const cliente = v => v.cliente ? `\n👤 ${v.cliente.nombre} · ${v.cliente.tel}${v.cliente.dir ? " · " + v.cliente.dir : ""} · ID ${v.id}` : "";
+const cliente = v => v.cliente ? `\n👤 ${v.cliente.nombre} · ${v.cliente.tel}${v.cliente.dir ? " · " + v.cliente.dir : ""} · ID ${v.id}${v.cliente.ref ? " · ID transferencia: " + v.cliente.ref : ""}` : "";
 const db = initializeFirestore(app, {localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})});
 const REF = doc(db, "kiosco", "datos");
 const VENTAS = collection(db, "kiosco", "datos", "ventas");
@@ -143,6 +143,7 @@ function vuelto() {
   const paga = +$("recibido").value;
   $("recibido").hidden = $("pago").value !== "efectivo";
   $("cNombre").hidden = $("cTel").hidden = $("pago").value === "efectivo";
+  $("cRef").hidden = $("pago").value !== "transferencia";
   $("cDir").hidden = $("pago").value !== "fiado";
   $("vuelto").textContent = paga && !$("recibido").hidden ? (paga >= suma() ? "Vuelto: " + dinero(paga - suma()) : "Falta: " + dinero(suma() - paga)) : "";
 }
@@ -165,9 +166,10 @@ $("cobrar").onclick = async () => {
   if (pago === "efectivo" && paga && paga < monto) return aviso("El dinero recibido no alcanza");
   let datosCliente = null;
   if (pago !== "efectivo") {
-    datosCliente = {nombre:$("cNombre").value.trim(), tel:$("cTel").value.trim(), dir:pago === "fiado" ? $("cDir").value.trim() : ""};
+    datosCliente = {nombre:$("cNombre").value.trim(), tel:$("cTel").value.trim(), dir:pago === "fiado" ? $("cDir").value.trim() : "", ref:pago === "transferencia" ? $("cRef").value.trim() : ""};
     if (!datosCliente.nombre || datosCliente.tel.replace(/\D/g, "").length < 7) return aviso("Escribe el nombre y un número de celular válido del cliente");
   }
+  if (pago === "transferencia" && !datosCliente.ref) return aviso("Escribe el ID de la transferencia que muestra la app de pagos");
   const cambio = pago === "efectivo" && paga ? `\nVuelto: ${dinero(paga - monto)}` : "";
   if (!await preguntar(`¿Cobrar ${dinero(monto)} (${pago})?${cambio}`)) return;
   const id = Date.now(), lote = writeBatch(db);
@@ -177,7 +179,7 @@ $("cobrar").onclick = async () => {
   mover(lote, v, 1);
   lote.set(doc(VENTAS, String(id)), v);
   carrito = {};
-  ["recibido","cNombre","cTel","cDir"].forEach(k => $(k).value = "");
+  ["recibido","cNombre","cTel","cDir","cRef"].forEach(k => $(k).value = "");
   $("pago").value = "efectivo";
   lote.commit().catch(fallo);
   aviso(`Venta registrada. ID de compra: ${id}`);
@@ -282,7 +284,7 @@ document.querySelectorAll("main details").forEach(d => {
 
 // Reportes
 let informe = [];
-const COLUMNAS = ["Fecha","Hora","N.º venta","Trabajador","Pago","Estado","Producto","Cantidad","Precio","Subtotal","Total venta","Ganancia venta","Cliente","Celular","Dirección","Deuda pagada"];
+const COLUMNAS = ["Fecha","Hora","N.º venta","Trabajador","Pago","Estado","Producto","Cantidad","Precio","Subtotal","Total venta","Ganancia venta","Cliente","Celular","Dirección","Deuda pagada","ID transferencia"];
 const marcaTiempo = t => new Date(t);
 function elegidas() {
   const u = $("vendedor").value;
@@ -294,7 +296,7 @@ function filas() {
     String(v.id), v.vendedor || "Sin registrar", v.pago || "", v.anulada ? "Anulada" : "Válida",
     titulo(i.n), i.c, i.precio, i.c === "" ? "" : i.c * i.precio,
     k ? "" : v.monto, k ? "" : (v.ganancia || 0),
-    v.cliente?.nombre || "", v.cliente?.tel || "", v.cliente?.dir || "", v.pago !== "fiado" ? "" : v.diaPago ? `${v.diaPago} (${v.pagadoCon})` : "Pendiente"]));
+    v.cliente?.nombre || "", v.cliente?.tel || "", v.cliente?.dir || "", v.pago !== "fiado" ? "" : v.diaPago ? `${v.diaPago} (${v.pagadoCon})` : "Pendiente", v.cliente?.ref || ""]));
 }
 function resumenInforme() {
   const ok = elegidas().filter(v => !v.anulada);

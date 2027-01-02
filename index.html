@@ -7,7 +7,7 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js">
 <title>Mi kiosco</title>
-<link rel="stylesheet" href="estilos.css?v=12">
+<link rel="stylesheet" href="estilos.css?v=13">
 </head>
 <body>
 <header>
@@ -55,6 +55,7 @@
   <select id="pago"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="fiado">Fiado (debe)</option></select>
   <input id="cNombre" placeholder="Nombre del cliente" hidden>
   <input id="cTel" type="tel" placeholder="Número de celular" hidden>
+  <input id="cRef" placeholder="ID de la transferencia (de la app de pagos)" autocomplete="off" hidden>
   <input id="cDir" placeholder="Dirección (opcional)" hidden>
   <input id="recibido" type="number" min="0" placeholder="Paga con (opcional)">
   <b id="vuelto"></b>
@@ -136,8 +137,8 @@
   <p><button id="no">Cancelar</button></p>
 </dialog>
 
-<script src="inicio.js?v=12"></script>
+<script src="inicio.js?v=13"></script>
 
-<script type="module" src="app.js?v=12"></script>
+<script type="module" src="app.js?v=13"></script>
 </body>
 </html>
