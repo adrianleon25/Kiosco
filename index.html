@@ -7,7 +7,7 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js">
 <title>Mi kiosco</title>
-<link rel="stylesheet" href="estilos.css?v=17">
+<link rel="stylesheet" href="estilos.css?v=18">
 </head>
 <body>
 <header>
@@ -19,6 +19,7 @@
 <nav id="menu" hidden></nav>
 <div id="cuenta" hidden>
   <b id="quien"></b>
+  <small>Versión 18</small>
   <button id="cambiarClave">Cambiar contraseña</button>
   <button id="salir">Cerrar sesión</button>
 </div>
@@ -47,7 +48,7 @@
 <details name="ac"><summary>🛒 Vender</summary><div class="in">
   <select id="categoria"></select>
   <select id="origen" class="admin" hidden><option value="stock">Vender desde el punto de venta</option><option value="almacen">Vender desde el almacén</option></select>
-  <input id="buscar" placeholder="Buscar nombre o código de barras">
+  <input id="buscar" placeholder="Buscar producto o categoría">
   <input id="cantidad" type="number" inputmode="numeric" min="1" step="1" placeholder="Cantidad (vacío = 1); luego toca el producto">
   <div class="lista" id="catalogo"></div>
   <b>Ticket (toca una línea para quitarla)</b>
@@ -71,7 +72,7 @@
   <input id="enAlmacen" type="number" min="0" step="1" placeholder="Cantidad en almacén" hidden>
   <input id="costo" type="number" min="0" step="1" placeholder="Costo (lo que te cuesta)">
   <input id="cat" placeholder="Categoría (ej. bebidas)">
-  <input id="codigo" inputmode="numeric" placeholder="Código de barras (opcional)">
+  <select id="unidad"><option>unidad</option><option>paquete</option><option>caja</option><option>docena</option><option>libra</option><option>kg</option><option>litro</option><option>botella</option><option>bolsa</option></select>
   <button class="ok" id="guardar">Guardar producto</button>
   <button id="cancelar">Limpiar formulario</button>
   <b>Toca un producto para modificarlo</b>
@@ -165,8 +166,8 @@
   <p><button id="no">Cancelar</button></p>
 </dialog>
 
-<script src="inicio.js?v=17"></script>
+<script src="inicio.js?v=18"></script>
 
-<script type="module" src="app.js?v=17"></script>
+<script type="module" src="app.js?v=18"></script>
 </body>
 </html>

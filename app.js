@@ -62,7 +62,7 @@ function fila(id, texto, accion, bajo) {
 }
 function producto(id, n, accion) {
   const p = P()[n], q = id === "catalogo" ? hay(n) : p.stock;
-  fila(id, `${titulo(n)} · ${dinero(p.precio)} · stock ${q}`, accion, q <= 5);
+  fila(id, `${titulo(n)} · ${dinero(p.precio)} · stock ${q} ${p.unidad || "unidad"}`, accion, q <= 5);
 }
 const suma = () => Object.entries(carrito).reduce((t, [n, c]) => t + P()[n].precio * c, 0);
 
@@ -72,7 +72,7 @@ function pintar() {
   const filtro = $("buscar").value.trim().toLowerCase();
   for (const n of nombres()) {
     const p = P()[n], cat = $("categoria").value;
-    if ((!cat || p.categoria === cat) && [n, p.categoria, p.codigo].join(" ").toLowerCase().includes(filtro)) producto("catalogo", n, () => agregar(n));
+    if ((!cat || p.categoria === cat) && [n, p.categoria].join(" ").toLowerCase().includes(filtro)) producto("catalogo", n, () => agregar(n));
     producto("editar", n, () => cargar(n));
     producto("borrar", n, () => eliminar(n));
     producto("ver", n, null);
@@ -121,7 +121,8 @@ function limpiar() {
   editando = null;
   $("destino").value = "";
   modoForm();
-  ["nombre","precio","stock","enAlmacen","costo","cat","codigo"].forEach(id => $(id).value = "");
+  $("unidad").value = "unidad";
+  ["nombre","precio","stock","enAlmacen","costo","cat"].forEach(id => $(id).value = "");
 }
 function cargar(n) {
   editando = n;
@@ -132,7 +133,7 @@ function cargar(n) {
   $("enAlmacen").value = P()[n].almacen || 0;
   $("costo").value = P()[n].costo || "";
   $("cat").value = P()[n].categoria || "";
-  $("codigo").value = P()[n].codigo || "";
+  $("unidad").value = P()[n].unidad || "unidad";
   $("nombre").scrollIntoView({block:"center"});
 }
 async function eliminar(n) {
@@ -153,7 +154,7 @@ $("guardar").onclick = () => {
   if (!editando && !destino) return aviso("Elige dónde registrar el producto: almacén o punto de venta");
   const punto = editando || destino === "stock" ? +valores[1] : 0;
   const deposito = editando ? Number($("enAlmacen").value) || 0 : destino === "almacen" ? +valores[1] : 0;
-  const cambios = [campo(n), {precio:+valores[0], stock:punto, almacen:deposito, costo:+$("costo").value || 0, categoria:$("cat").value.trim().toLowerCase(), codigo:$("codigo").value.trim()}];
+  const cambios = [campo(n), {precio:+valores[0], stock:punto, almacen:deposito, costo:+$("costo").value || 0, categoria:$("cat").value.trim().toLowerCase(), unidad:$("unidad").value}];
   if (editando && editando !== n) { cambios.push(campo(editando), deleteField()); delete carrito[editando]; }
   if (!/^\d*$/.test($("enAlmacen").value)) return aviso("La cantidad en almacén debe ser un número entero");
   if (!editando) {
@@ -224,11 +225,6 @@ async function anular(v) {
 $("recibido").oninput = vuelto;
 $("pago").onchange = vuelto;
 $("categoria").onchange = pintar;
-$("buscar").onkeydown = e => {
-  const codigo = $("buscar").value.trim();
-  const n = e.key === "Enter" && codigo && nombres().find(x => P()[x].codigo === codigo);
-  if (n) { $("buscar").value = ""; agregar(n); }
-};
 $("renombrar").onclick = () => {
   const nombre = $("nombreKiosco").value.trim();
   if (nombre && listo) updateDoc(REF, {nombre}).catch(fallo);
@@ -478,11 +474,11 @@ $("mover").onclick = () => {
 $("origen").onchange = () => { carrito = {}; pintar(); };
 
 // Inventario valorizado
-const COL_INV = ["Producto","Categoría","Almacén","Punto de venta","Total","Costo unit.","Precio unit.","Valor al costo","Valor de venta","Ganancia posible"];
+const COL_INV = ["Producto","Categoría","Almacén","Punto de venta","Total","Costo unit.","Precio unit.","Valor al costo","Valor de venta","Ganancia posible","Unidad"];
 function inventario() {
   return nombres().map(n => {
     const p = P()[n], a = p.almacen || 0, v = p.stock || 0, t = a + v, c = p.costo || 0;
-    return [titulo(n), p.categoria || "", a, v, t, c || "Sin costo", p.precio, c ? c * t : "", p.precio * t, c ? (p.precio - c) * t : ""];
+    return [titulo(n), p.categoria || "", a, v, t, c || "Sin costo", p.precio, c ? c * t : "", p.precio * t, c ? (p.precio - c) * t : "", p.unidad || "unidad"];
   });
 }
 function totalesInventario() {
@@ -498,7 +494,7 @@ function pintarInventario() {
   $("iTotales").textContent = totalesInventario().join("\n");
   $("iLista").textContent = "";
   inventario().forEach(x => fila("iLista",
-    `${x[0]}\nAlmacén ${x[2]} · Punto de venta ${x[3]} · Total ${x[4]}\nPrecio ${dinero(x[6])} · Valor de venta ${dinero(x[8])}${x[7] === "" ? " · sin costo" : " · Valor al costo " + dinero(x[7])}`));
+    `${x[0]}\nAlmacén ${x[2]} · Punto de venta ${x[3]} · Total ${x[4]} ${x[10]}\nPrecio ${dinero(x[6])} · Valor de venta ${dinero(x[8])}${x[7] === "" ? " · sin costo" : " · Valor al costo " + dinero(x[7])}`));
 }
 const tituloInv = () => `${datos.nombre} · Inventario al ${new Date().toLocaleString("es-AR")}`;
 const hayProductos = () => nombres().length || (aviso("No hay productos"), false);
@@ -548,7 +544,7 @@ function leerFilas(filas) {
     if (!n || n.startsWith("__") || !entero(txt("Precio de venta")) || !entero(txt("Cantidad")) || !donde || (txt("Costo") && !entero(txt("Costo"))))
       return errores.push("Fila " + (k + 2) + ": revisa nombre, precio, costo, lugar y cantidad");
     if (Object.hasOwn(P(), n)) return repetidos.add(n);
-    const p = nuevos.get(n) || {precio:+txt("Precio de venta"), costo:+txt("Costo"), categoria:txt("Categoría").toLowerCase(), codigo:txt("Código de barras"), stock:0, almacen:0};
+    const p = nuevos.get(n) || {precio:+txt("Precio de venta"), costo:+txt("Costo"), categoria:txt("Categoría").toLowerCase(), unidad:txt("Unidad de medida").toLowerCase() || "unidad", stock:0, almacen:0};
     if (p.precio !== +txt("Precio de venta")) return errores.push("Fila " + (k + 2) + ": el mismo producto tiene otro precio");
     p[donde] += +txt("Cantidad");
     nuevos.set(n, p);

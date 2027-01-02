@@ -10,4 +10,12 @@ document.getElementById("login").onsubmit = e => {
 };
 
 // Guarda la app en el celular para abrirla sin internet
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  const habia = !!navigator.serviceWorker.controller;
+  let recargada = false;
+  // Cuando llega una versión nueva, se recarga una sola vez
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (habia && !recargada) { recargada = true; location.reload(); }
+  });
+  navigator.serviceWorker.register("sw.js", {updateViaCache:"none"}).then(reg => reg.update()).catch(() => {});
+}
