@@ -7,7 +7,7 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js">
 <title>Mi kiosco</title>
-<link rel="stylesheet" href="estilos.css?v=13">
+<link rel="stylesheet" href="estilos.css?v=15">
 </head>
 <body>
 <header>
@@ -46,6 +46,7 @@
 </section>
 <details name="ac"><summary>🛒 Vender</summary><div class="in">
   <select id="categoria"></select>
+  <select id="origen" class="admin" hidden><option value="stock">Vender desde el punto de venta</option><option value="almacen">Vender desde el almacén</option></select>
   <input id="buscar" placeholder="Buscar nombre o código de barras">
   <input id="cantidad" type="number" inputmode="numeric" min="1" step="1" placeholder="Cantidad (vacío = 1); luego toca el producto">
   <div class="lista" id="catalogo"></div>
@@ -65,7 +66,8 @@
 <details class="admin" hidden name="ac"><summary>➕ Añadir o modificar producto</summary><div class="in">
   <input id="nombre" placeholder="Nombre">
   <input id="precio" type="number" min="0" step="1" placeholder="Precio de venta">
-  <input id="stock" type="number" min="0" step="1" placeholder="Stock (unidades)">
+  <input id="stock" type="number" min="0" step="1" placeholder="Cantidad en punto de venta">
+  <input id="enAlmacen" type="number" min="0" step="1" placeholder="Cantidad en almacén">
   <input id="costo" type="number" min="0" step="1" placeholder="Costo (lo que te cuesta)">
   <input id="cat" placeholder="Categoría (ej. bebidas)">
   <input id="codigo" inputmode="numeric" placeholder="Código de barras (opcional)">
@@ -97,6 +99,26 @@
 <details name="ac" class="dep" hidden><summary>🧾 Mis ventas de hoy</summary><div class="in">
   <b id="miTotal"></b>
   <div class="lista" id="mias"></div>
+</div></details>
+
+<details name="ac" class="admin" hidden><summary>🏬 Almacén y entradas</summary><div class="in">
+  <select id="mProducto"></select>
+  <select id="mTipo"><option value="entradaAlmacen">Entrada al almacén</option><option value="entradaPunto">Entrada directa al punto de venta</option><option value="traslado">Salida del almacén al punto de venta</option></select>
+  <input id="mCantidad" type="number" min="1" step="1" placeholder="Cantidad">
+  <input id="mNota" placeholder="Nota: proveedor, factura… (opcional)">
+  <button class="ok" id="mover">Registrar</button>
+  <b>Existencias</b>
+  <div class="lista" id="existencias"></div>
+  <b>Últimos movimientos</b>
+  <div class="lista" id="movimientos"></div>
+</div></details>
+
+<details name="ac" class="admin" hidden><summary>📋 Inventario y valor</summary><div class="in">
+  <b id="iTotales" style="white-space:pre-line"></b>
+  <div class="lista" id="iLista"></div>
+  <button id="iExcel">Descargar Excel</button>
+  <button id="iPdf">Descargar PDF</button>
+  <button id="iImprimir">Imprimir</button>
 </div></details>
 
 <details name="ac" class="admin" hidden><summary>📒 Deudas (fiado)</summary><div class="in">
@@ -137,8 +159,8 @@
   <p><button id="no">Cancelar</button></p>
 </dialog>
 
-<script src="inicio.js?v=13"></script>
+<script src="inicio.js?v=15"></script>
 
-<script type="module" src="app.js?v=13"></script>
+<script type="module" src="app.js?v=15"></script>
 </body>
 </html>

@@ -14,6 +14,9 @@ const auth = getAuth(app);
 // Segunda conexión: permite crear usuarios sin cerrar tu sesión
 let authAlta = null; // se crea solo al dar de alta un usuario
 const DUENO = "tbi11UH9vqcj5OTEwMlAHI5Xeuu2";
+const NOMBRES = {entradaAlmacen:"Entrada al almacén", entradaPunto:"Entrada al punto de venta", traslado:"Almacén → punto de venta"};
+const lugar = () => yo && yo.rol === "admin" ? $("origen").value : "stock";
+const hay = (n, donde = lugar()) => P()[n][donde] || 0;
 let yo = null, datosActivos = [], fiados = [];
 const cliente = v => v.cliente ? `\n👤 ${v.cliente.nombre} · ${v.cliente.tel}${v.cliente.dir ? " · " + v.cliente.dir : ""} · ID ${v.id}${v.cliente.ref ? " · ID transferencia: " + v.cliente.ref : ""}` : "";
 const db = initializeFirestore(app, {localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})});
@@ -58,8 +61,8 @@ function fila(id, texto, accion, bajo) {
   $(id).append(b);
 }
 function producto(id, n, accion) {
-  const p = P()[n];
-  fila(id, `${titulo(n)} · ${dinero(p.precio)} · stock ${p.stock}`, accion, p.stock <= 5);
+  const p = P()[n], q = id === "catalogo" ? hay(n) : p.stock;
+  fila(id, `${titulo(n)} · ${dinero(p.precio)} · stock ${q}`, accion, q <= 5);
 }
 const suma = () => Object.entries(carrito).reduce((t, [n, c]) => t + P()[n].precio * c, 0);
 
@@ -93,6 +96,8 @@ function pintar() {
     ...[...new Set(Object.values(P()).map(p => p.categoria).filter(Boolean))].sort().map(c => new Option(c, c)));
   $("categoria").value = elegida;
   vuelto();
+  pintarAlmacen();
+  pintarInventario();
   $("total").textContent = dinero(suma());
   $("hoy").textContent = "Hoy " + dinero(datos.dias[fecha()] || 0);
   $("general").textContent = "Total vendido: " + dinero(datos.total);
@@ -100,7 +105,7 @@ function pintar() {
 function agregar(n) {
   const c = Number($("cantidad").value || 1);
   if (!Number.isInteger(c) || c < 1) return aviso("Escribe una cantidad entera, 1 o más");
-  const quedan = P()[n].stock - (carrito[n] || 0);
+  const quedan = hay(n) - (carrito[n] || 0);
   if (c > quedan) return aviso("Solo puedes agregar " + Math.max(quedan, 0) + " más");
   carrito[n] = (carrito[n] || 0) + c;
   $("cantidad").value = "";
@@ -108,13 +113,14 @@ function agregar(n) {
 }
 function limpiar() {
   editando = null;
-  ["nombre","precio","stock","costo","cat","codigo"].forEach(id => $(id).value = "");
+  ["nombre","precio","stock","enAlmacen","costo","cat","codigo"].forEach(id => $(id).value = "");
 }
 function cargar(n) {
   editando = n;
   $("nombre").value = n;
   $("precio").value = P()[n].precio;
   $("stock").value = P()[n].stock;
+  $("enAlmacen").value = P()[n].almacen || 0;
   $("costo").value = P()[n].costo || "";
   $("cat").value = P()[n].categoria || "";
   $("codigo").value = P()[n].codigo || "";
@@ -134,8 +140,16 @@ $("guardar").onclick = () => {
   if (!n || !valores.every(v => /^\d+$/.test(v))) return aviso("Completa nombre, precio y stock (enteros)");
   if (n !== editando && Object.hasOwn(P(), n)) return aviso("Ese producto ya existe: tócalo en la lista para modificarlo");
   if (!listo) return aviso("Todavía se están cargando los datos");
-  const cambios = [campo(n), {precio:+valores[0], stock:+valores[1], costo:+$("costo").value || 0, categoria:$("cat").value.trim().toLowerCase(), codigo:$("codigo").value.trim()}];
+  const cambios = [campo(n), {precio:+valores[0], stock:+valores[1], almacen:Number($("enAlmacen").value) || 0, costo:+$("costo").value || 0, categoria:$("cat").value.trim().toLowerCase(), codigo:$("codigo").value.trim()}];
   if (editando && editando !== n) { cambios.push(campo(editando), deleteField()); delete carrito[editando]; }
+  if (!/^\d*$/.test($("enAlmacen").value)) return aviso("La cantidad en almacén debe ser un número entero");
+  if (!editando) {
+    const lote = writeBatch(db);
+    [["entradaPunto", +valores[1]], ["entradaAlmacen", Number($("enAlmacen").value)]].forEach(([tipo, c], k) => {
+      if (c > 0) anotar(lote, tipo, n, c, "Producto nuevo", k);
+    });
+    lote.commit().catch(fallo);
+  }
   limpiar();
   updateDoc(REF, ...cambios).catch(fallo);
 };
@@ -154,14 +168,14 @@ function mover(lote, v, signo) {
     new FieldPath("ganancias", v.dia), increment(signo * v.ganancia)];
   if (v.pago === "efectivo") cambios.push(new FieldPath("efectivo", v.dia), m);
   v.items.forEach(i => {
-    if (Object.hasOwn(P(), i.n)) cambios.push(new FieldPath("productos", i.n, "stock"), increment(-signo * i.c));
+    if (Object.hasOwn(P(), i.n)) cambios.push(new FieldPath("productos", i.n, i.origen || "stock"), increment(-signo * i.c));
   });
   lote.update(REF, ...cambios);
 }
 $("cobrar").onclick = async () => {
-  const items = Object.entries(carrito).map(([n, c]) => ({n, c, precio:P()[n].precio, costo:P()[n].costo || 0}));
+  const items = Object.entries(carrito).map(([n, c]) => ({n, c, precio:P()[n].precio, costo:P()[n].costo || 0, origen:lugar()}));
   if (!items.length) return;
-  if (items.some(i => i.c > P()[i.n].stock)) return aviso("Stock insuficiente, revisa el ticket");
+  if (items.some(i => i.c > hay(i.n))) return aviso("Stock insuficiente, revisa el ticket");
   const monto = suma(), pago = $("pago").value, paga = +$("recibido").value;
   if (pago === "efectivo" && paga && paga < monto) return aviso("El dinero recibido no alcanza");
   let datosCliente = null;
@@ -284,7 +298,7 @@ document.querySelectorAll("main details").forEach(d => {
 
 // Reportes
 let informe = [];
-const COLUMNAS = ["Fecha","Hora","N.º venta","Trabajador","Pago","Estado","Producto","Cantidad","Precio","Subtotal","Total venta","Ganancia venta","Cliente","Celular","Dirección","Deuda pagada","ID transferencia"];
+const COLUMNAS = ["Fecha","Hora","N.º venta","Trabajador","Pago","Estado","Producto","Cantidad","Precio","Subtotal","Total venta","Ganancia venta","Cliente","Celular","Dirección","Deuda pagada","ID transferencia","Salió de"];
 const marcaTiempo = t => new Date(t);
 function elegidas() {
   const u = $("vendedor").value;
@@ -296,7 +310,7 @@ function filas() {
     String(v.id), v.vendedor || "Sin registrar", v.pago || "", v.anulada ? "Anulada" : "Válida",
     titulo(i.n), i.c, i.precio, i.c === "" ? "" : i.c * i.precio,
     k ? "" : v.monto, k ? "" : (v.ganancia || 0),
-    v.cliente?.nombre || "", v.cliente?.tel || "", v.cliente?.dir || "", v.pago !== "fiado" ? "" : v.diaPago ? `${v.diaPago} (${v.pagadoCon})` : "Pendiente", v.cliente?.ref || ""]));
+    v.cliente?.nombre || "", v.cliente?.tel || "", v.cliente?.dir || "", v.pago !== "fiado" ? "" : v.diaPago ? `${v.diaPago} (${v.pagadoCon})` : "Pendiente", v.cliente?.ref || "", i.origen === "almacen" ? "Almacén" : "Punto de venta"]));
 }
 function resumenInforme() {
   const ok = elegidas().filter(v => !v.anulada);
@@ -422,6 +436,92 @@ function estadoRed() {
 addEventListener("online", estadoRed);
 addEventListener("offline", estadoRed);
 
+// Almacén
+function anotar(lote, tipo, n, cantidad, nota, k = 0) {
+  const id = Date.now() + k;
+  lote.set(doc(db, "kiosco", "datos", "movimientos", String(id)), {id, tipo, producto:n, cantidad, nota, usuario:yo.nombre});
+}
+function pintarAlmacen() {
+  const elegido = $("mProducto").value;
+  $("mProducto").replaceChildren(new Option("Elige un producto", ""), ...nombres().map(n => new Option(titulo(n), n)));
+  $("mProducto").value = elegido;
+  $("existencias").textContent = "";
+  nombres().forEach(n => fila("existencias", `${titulo(n)} · almacén ${hay(n, "almacen")} · punto de venta ${hay(n, "stock")}`, () => $("mProducto").value = n));
+}
+$("mover").onclick = () => {
+  const n = $("mProducto").value, c = Number($("mCantidad").value), tipo = $("mTipo").value;
+  if (!n || !Number.isInteger(c) || c < 1) return aviso("Elige el producto y una cantidad entera");
+  if (tipo === "traslado" && c > hay(n, "almacen")) return aviso("En el almacén solo hay " + hay(n, "almacen"));
+  const cambios = [];
+  if (tipo !== "entradaAlmacen") cambios.push(new FieldPath("productos", n, "stock"), increment(c));
+  if (tipo !== "entradaPunto") cambios.push(new FieldPath("productos", n, "almacen"), increment(tipo === "traslado" ? -c : c));
+  const lote = writeBatch(db);
+  lote.update(REF, ...cambios);
+  anotar(lote, tipo, n, c, $("mNota").value.trim());
+  $("mCantidad").value = $("mNota").value = "";
+  lote.commit().catch(fallo);
+  aviso("Movimiento registrado");
+};
+$("origen").onchange = () => { carrito = {}; pintar(); };
+
+// Inventario valorizado
+const COL_INV = ["Producto","Categoría","Almacén","Punto de venta","Total","Costo unit.","Precio unit.","Valor al costo","Valor de venta","Ganancia posible"];
+function inventario() {
+  return nombres().map(n => {
+    const p = P()[n], a = p.almacen || 0, v = p.stock || 0, t = a + v, c = p.costo || 0;
+    return [titulo(n), p.categoria || "", a, v, t, c || "Sin costo", p.precio, c ? c * t : "", p.precio * t, c ? (p.precio - c) * t : ""];
+  });
+}
+function totalesInventario() {
+  const l = inventario(), s = k => l.reduce((t, x) => t + (Number(x[k]) || 0), 0);
+  const venta = (k) => dinero(nombres().reduce((t, n) => t + P()[n].precio * hay(n, k), 0));
+  const sinCosto = nombres().filter(n => !P()[n].costo).length;
+  return [`Productos: ${l.length}`, `Unidades en almacén: ${s(2)}`, `Unidades en punto de venta: ${s(3)}`,
+    `Valor de venta en almacén: ${venta("almacen")}`, `Valor de venta en punto de venta: ${venta("stock")}`,
+    `Valor de venta total: ${dinero(s(8))}`, `Valor al costo: ${dinero(s(7))}`, `Ganancia posible: ${dinero(s(9))}`,
+    ...(sinCosto ? [`${sinCosto} producto(s) sin costo: no entran en el valor al costo ni en la ganancia`] : [])];
+}
+function pintarInventario() {
+  $("iTotales").textContent = totalesInventario().join("\n");
+  $("iLista").textContent = "";
+  inventario().forEach(x => fila("iLista",
+    `${x[0]}\nAlmacén ${x[2]} · Punto de venta ${x[3]} · Total ${x[4]}\nPrecio ${dinero(x[6])} · Valor de venta ${dinero(x[8])}${x[7] === "" ? " · sin costo" : " · Valor al costo " + dinero(x[7])}`));
+}
+const tituloInv = () => `${datos.nombre} · Inventario al ${new Date().toLocaleString("es-AR")}`;
+const hayProductos = () => nombres().length || (aviso("No hay productos"), false);
+$("iExcel").onclick = async () => {
+  if (!hayProductos()) return;
+  try {
+    await cargar_js("xlsx/0.18.5/xlsx.full.min.js");
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet([[tituloInv()], [], COL_INV, ...inventario(), [], ...totalesInventario().map(t => [t])]), "Inventario");
+    XLSX.writeFile(libro, `inventario-${fecha()}.xlsx`);
+  } catch (e) { aviso("No se pudo crear el Excel. Revisa tu internet."); }
+};
+$("iPdf").onclick = async () => {
+  if (!hayProductos()) return;
+  try {
+    await cargar_js("jspdf/2.5.1/jspdf.umd.min.js");
+    await cargar_js("jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+    const pdf = new jspdf.jsPDF({orientation:"landscape"});
+    pdf.text(tituloInv(), 14, 12);
+    pdf.autoTable({head:[COL_INV], body:inventario(), startY:18, styles:{fontSize:8}});
+    pdf.autoTable({body:totalesInventario().map(t => [t])});
+    pdf.save(`inventario-${fecha()}.pdf`);
+  } catch (e) { aviso("No se pudo crear el PDF. Revisa tu internet."); }
+};
+$("iImprimir").onclick = () => {
+  if (!hayProductos()) return;
+  const nodo = (tag, texto) => { const e = document.createElement(tag); e.textContent = texto; return e; };
+  const tabla = document.createElement("table");
+  [COL_INV, ...inventario()].forEach((x, k) => {
+    const tr = tabla.insertRow();
+    x.forEach(y => tr.append(nodo(k ? "td" : "th", y)));
+  });
+  $("informe").replaceChildren(nodo("h2", tituloInv()), tabla, ...totalesInventario().map(t => nodo("p", t)));
+  print();
+};
+
 function entrar(usuario) {
   const admin = yo.rol === "admin";
   document.querySelector("main").hidden = false;
@@ -454,6 +554,13 @@ function entrar(usuario) {
   if (admin) datosActivos.push(onSnapshot(query(VENTAS, where("pago", "==", "fiado")), snap => {
     fiados = snap.docs.map(d => d.data());
     pintarDeudas(); pintar();
+  }, fallo));
+  if (admin) datosActivos.push(onSnapshot(query(collection(db, "kiosco", "datos", "movimientos"), orderBy("id", "desc"), limit(50)), snap => {
+    $("movimientos").textContent = "";
+    snap.docs.forEach(d => {
+      const m = d.data();
+      fila("movimientos", `${new Date(m.id).toLocaleString("es-AR")} · ${NOMBRES[m.tipo]}\n${m.cantidad} x ${titulo(m.producto)} · ${m.usuario}${m.nota ? " · " + m.nota : ""}`);
+    });
   }, fallo));
   if (admin) datosActivos.push(onSnapshot(collection(db, "usuarios"), snap => {
     $("usuarios").textContent = "";
@@ -491,7 +598,7 @@ onAuthStateChanged(auth, usuario => {
   mostrarLogin();
   $("login").hidden = !!usuario;
   document.querySelector("main").hidden = true;
-  borrarInforme(); $("informe").textContent = ""; pendientes.datos = pendientes.ventas = false; estadoRed(); fiados = []; pintarDeudas();
+  borrarInforme(); $("informe").textContent = ""; $("movimientos").textContent = ""; $("origen").value = "stock"; pendientes.datos = pendientes.ventas = false; estadoRed(); fiados = []; pintarDeudas();
   $("btnMenu").hidden = $("btnCuenta").hidden = true;
   cerrarMenus();
   $("clave").value = "";
