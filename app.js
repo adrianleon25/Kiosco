@@ -383,7 +383,7 @@ const CDN = "https://cdnjs.cloudflare.com/ajax/libs/";
 const cargados = {};
 const cargar_js = url => cargados[url] ||= new Promise((res, rej) => {
   const e = document.createElement("script");
-  e.src = CDN + url; e.onload = res;
+  e.src = url.startsWith("https:") ? url : CDN + url; e.onload = res;
   e.onerror = () => { delete cargados[url]; e.remove(); rej(); };
   document.head.append(e);
 });
@@ -533,6 +533,55 @@ $("iImprimir").onclick = () => {
   });
   $("informe").replaceChildren(nodo("h2", tituloInv()), tabla, ...totalesInventario().map(t => nodo("p", t)));
   print();
+};
+
+// Carga inicial desde Excel: primero se revisa todo, luego se guarda
+const informar = t => $("cargaInfo").textContent = t;
+function leerFilas(filas) {
+  const nuevos = new Map(), errores = [], repetidos = new Set();
+  const entero = x => /^\d+$/.test(String(x).trim());
+  filas.forEach((f, k) => {
+    const txt = c => String(f[c] ?? "").trim();
+    if (!Object.values(f).some(x => String(x).trim())) return;
+    const n = txt("Nombre").toLowerCase(), lugarTxt = txt("Lugar").toLowerCase();
+    const donde = lugarTxt.startsWith("punto") ? "stock" : /^almac[eé]n$/.test(lugarTxt) ? "almacen" : "";
+    if (!n || n.startsWith("__") || !entero(txt("Precio de venta")) || !entero(txt("Cantidad")) || !donde || (txt("Costo") && !entero(txt("Costo"))))
+      return errores.push("Fila " + (k + 2) + ": revisa nombre, precio, costo, lugar y cantidad");
+    if (Object.hasOwn(P(), n)) return repetidos.add(n);
+    const p = nuevos.get(n) || {precio:+txt("Precio de venta"), costo:+txt("Costo"), categoria:txt("Categoría").toLowerCase(), codigo:txt("Código de barras"), stock:0, almacen:0};
+    if (p.precio !== +txt("Precio de venta")) return errores.push("Fila " + (k + 2) + ": el mismo producto tiene otro precio");
+    p[donde] += +txt("Cantidad");
+    nuevos.set(n, p);
+  });
+  return {nuevos:[...nuevos], errores, repetidos:repetidos.size};
+}
+$("carga").onchange = async e => {
+  const elegido = e.target.files[0];
+  e.target.value = "";
+  if (!elegido) return;
+  if (!listo) return aviso("Todavía se están cargando los datos");
+  informar("Leyendo el archivo…");
+  let filas;
+  try {
+    await cargar_js("https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js");
+    const hoja = XLSX.read(await elegido.arrayBuffer()).Sheets.Productos;
+    filas = XLSX.utils.sheet_to_json(hoja, {defval:""});
+  } catch (err) { return informar("No se pudo leer. Usa la plantilla (hoja Productos) y revisa tu internet."); }
+  const {nuevos, errores, repetidos} = leerFilas(filas);
+  if (errores.length) return informar("No se importó nada. Corrige:\n" + errores.slice(0, 15).join("\n"));
+  if (!nuevos.length) return informar(`No hay productos nuevos. Ya existían: ${repetidos}`);
+  if (!await preguntar(`¿Importar ${nuevos.length} productos? ${repetidos} ya existían y no se cambian.`)) return informar("");
+  for (let a = 0; a < nuevos.length; a += 150) {
+    const lote = writeBatch(db), cambios = [];
+    nuevos.slice(a, a + 150).forEach(([n, p], k) => {
+      cambios.push(campo(n), p);
+      if (p.stock) anotar(lote, "entradaPunto", n, p.stock, "Carga inicial", (a + k) * 2);
+      if (p.almacen) anotar(lote, "entradaAlmacen", n, p.almacen, "Carga inicial", (a + k) * 2 + 1);
+    });
+    lote.update(REF, ...cambios);
+    lote.commit().catch(fallo);
+  }
+  informar(`Se importaron ${nuevos.length} productos.`);
 };
 
 function entrar(usuario) {

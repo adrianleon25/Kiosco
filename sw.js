@@ -1,6 +1,6 @@
-const CACHE = "kiosco-v16";
+const CACHE = "kiosco-v17";
 const FB = "https://www.gstatic.com/firebasejs/13.5.1/firebase-";
-const BASE = ["./", "estilos.css?v=16", "inicio.js?v=16", "app.js?v=16",
+const BASE = ["./", "estilos.css?v=17", "inicio.js?v=17", "app.js?v=17",
   FB + "app.js", FB + "auth.js", FB + "firestore.js"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys()

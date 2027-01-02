@@ -7,7 +7,7 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js">
 <title>Mi kiosco</title>
-<link rel="stylesheet" href="estilos.css?v=16">
+<link rel="stylesheet" href="estilos.css?v=17">
 </head>
 <body>
 <header>
@@ -122,6 +122,11 @@
   <button id="iImprimir">Imprimir</button>
 </div></details>
 
+<details name="ac" class="admin" hidden><summary>📥 Carga inicial desde Excel</summary><div class="in">
+  <label>Elige tu plantilla llena <input id="carga" type="file" accept=".xlsx"></label>
+  <div id="cargaInfo" style="white-space:pre-line"></div>
+</div></details>
+
 <details name="ac" class="admin" hidden><summary>📒 Deudas (fiado)</summary><div class="in">
   <b id="dTotal"></b>
   <label>Al cobrar, me pagan con
@@ -160,8 +165,8 @@
   <p><button id="no">Cancelar</button></p>
 </dialog>
 
-<script src="inicio.js?v=16"></script>
+<script src="inicio.js?v=17"></script>
 
-<script type="module" src="app.js?v=16"></script>
+<script type="module" src="app.js?v=17"></script>
 </body>
 </html>
