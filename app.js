@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider, initializeAuth, inMemoryPersistence, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, query, orderBy, limit, onSnapshot, setDoc, updateDoc, writeBatch, increment, deleteField, FieldPath, where } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, query, orderBy, limit, onSnapshot, setDoc, updateDoc, writeBatch, increment, deleteField, FieldPath, where, getDocs } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyDQvqP8tfMiUzoF6uFqs82KZa66TZWFrX8",
@@ -85,7 +85,7 @@ function pintar() {
     `${v.anulada ? "❌ ANULADA · " : ""}${v.hora} · ${dinero(v.monto)} · ${v.pago}\n` + v.items.map(i => `${i.c} x ${titulo(i.n)}`).join(", ")));
   $("miTotal").textContent = "Total: " + dinero(datos.ventas.filter(v => !v.anulada).reduce((t, v) => t + v.monto, 0));
   const hoy = fecha(), vendido = datos.dias[hoy] || 0, efe = datos.efectivo[hoy] || 0;
-  $("cierre").textContent = `Efectivo: ${dinero(efe)}\nTransferencia y otros: ${dinero(vendido - efe)}\nTotal: ${dinero(vendido)}\nGanancia (productos con costo): ${dinero(datos.ganancias[hoy] || 0)}`;
+  $("cierre").textContent = `Efectivo: ${dinero(efe)}\nTransferencia y otros: ${dinero(vendido - efe)}\nTotal: ${dinero(vendido)}\nGanancia del día: ${dinero(datos.ganancias[hoy] || 0)}\nGanancia acumulada: ${dinero(Object.values(datos.ganancias).reduce((a, b) => a + b, 0))}`;
   $("marca").textContent = datos.nombre;
   const elegida = $("categoria").value;
   $("categoria").replaceChildren(new Option("Todas las categorías", ""),
@@ -262,6 +262,125 @@ $("okClave").onclick = async () => {
   } catch (e) { aviso("No se pudo cambiar: " + e.code); }
 };
 
+// Botón ✕ en cada ventana
+document.querySelectorAll("main details").forEach(d => {
+  const x = document.createElement("button");
+  x.className = "cerrar"; x.textContent = "✕"; x.setAttribute("aria-label", "Cerrar");
+  x.onclick = e => { e.stopPropagation(); limpiar(); ir(null); };
+  d.append(x);
+});
+
+// Reportes
+let informe = [];
+const COLUMNAS = ["Fecha","Hora","N.º venta","Trabajador","Pago","Estado","Producto","Cantidad","Precio","Subtotal","Total venta","Ganancia venta"];
+const marcaTiempo = t => new Date(t);
+function elegidas() {
+  const u = $("vendedor").value;
+  return informe.filter(v => !u || (v.uid || "-") === u);
+}
+function filas() {
+  return elegidas().flatMap(v => (v.items || [{n:"(sin detalle)", c:"", precio:""}]).map((i, k) => [
+    marcaTiempo(v.id).toLocaleDateString("es-AR"), marcaTiempo(v.id).toLocaleTimeString("es-AR", {hour:"2-digit", minute:"2-digit"}),
+    String(v.id), v.vendedor || "Sin registrar", v.pago || "", v.anulada ? "Anulada" : "Válida",
+    titulo(i.n), i.c, i.precio, i.c === "" ? "" : i.c * i.precio,
+    k ? "" : v.monto, k ? "" : (v.ganancia || 0)]));
+}
+function resumenInforme() {
+  const ok = elegidas().filter(v => !v.anulada);
+  const suma = (l, campo) => l.reduce((t, v) => t + (v[campo] || 0), 0);
+  const efe = suma(ok.filter(v => v.pago === "efectivo"), "monto");
+  return [`Ventas válidas: ${ok.length}`, `Total: ${dinero(suma(ok, "monto"))}`, `Efectivo: ${dinero(efe)}`,
+    `Transferencia y otros: ${dinero(suma(ok, "monto") - efe)}`, `Ganancia: ${dinero(suma(ok, "ganancia"))}`];
+}
+const encabezado = () => `${datos.nombre} · Estado de ventas ${$("rTotales").dataset.periodo} · ${$("vendedor").selectedOptions[0].text}`;
+function mostrarInforme() {
+  $("rLista").textContent = "";
+  $("rTotales").textContent = resumenInforme().join("\n");
+  elegidas().forEach(v => fila("rLista",
+    `${v.anulada ? "❌ ANULADA · " : ""}${marcaTiempo(v.id).toLocaleDateString("es-AR")} ${v.hora.split(" ").pop()} · ${dinero(v.monto)} · ${v.pago || ""} · ${v.vendedor || "Sin registrar"}\n` +
+    (v.items || []).map(i => `${i.c} x ${titulo(i.n)} (${dinero(i.precio)})`).join(", "), null));
+}
+function borrarInforme() {
+  informe = []; $("rLista").textContent = ""; $("rTotales").textContent = ""; $("rTotales").dataset.periodo = "";
+}
+$("tipo").onchange = () => {
+  const t = $("tipo").value;
+  $("desde").parentElement.hidden = t === "mes";
+  $("mes").hidden = t !== "mes";
+  $("lHasta").hidden = t !== "rango";
+  borrarInforme();
+};
+["desde","hasta","mes"].forEach(id => $(id).onchange = borrarInforme);
+$("consultar").onclick = async () => {
+  const t = $("tipo").value;
+  let a, b;
+  if (t === "mes") {
+    if (!$("mes").value) return aviso("Elige el mes");
+    a = new Date($("mes").value + "-01T00:00");
+    b = new Date(a.getFullYear(), a.getMonth() + 1, 1);
+  } else {
+    const fin = t === "rango" ? $("hasta").value : $("desde").value;
+    if (!$("desde").value || !fin) return aviso("Elige las fechas");
+    a = new Date($("desde").value + "T00:00");
+    b = new Date(fin + "T00:00"); b.setDate(b.getDate() + 1);
+    if (b <= a) return aviso("La fecha final es anterior a la inicial");
+  }
+  try {
+    const snap = await getDocs(query(VENTAS, where("id", ">=", a.getTime()), where("id", "<", b.getTime()), orderBy("id")));
+    informe = snap.docs.map(x => x.data());
+    const ultimo = new Date(b - 1).toLocaleDateString("es-AR");
+    $("rTotales").dataset.periodo = a.toLocaleDateString("es-AR") === ultimo ? ultimo : `${a.toLocaleDateString("es-AR")} al ${ultimo}`;
+    const gente = new Map(informe.map(v => [v.uid || "-", v.vendedor || "Sin registrar"]));
+    $("vendedor").replaceChildren(new Option("Todos los trabajadores", ""), ...[...gente].map(([uid, n]) => new Option(n, uid)));
+    mostrarInforme();
+    if (!informe.length) aviso("No hay ventas en esas fechas");
+  } catch (e) { fallo(e); }
+};
+$("vendedor").onchange = mostrarInforme;
+
+const CDN = "https://cdnjs.cloudflare.com/ajax/libs/";
+const cargados = {};
+const cargar_js = url => cargados[url] ||= new Promise((res, rej) => {
+  const e = document.createElement("script");
+  e.src = CDN + url; e.onload = res;
+  e.onerror = () => { delete cargados[url]; e.remove(); rej(); };
+  document.head.append(e);
+});
+const archivo = ext => `ventas-${$("rTotales").dataset.periodo.replace(/[^0-9]+/g, "-")}.${ext}`;
+const hayDatos = () => elegidas().length || (aviso("Primero toca Ver ventas"), false);
+$("excel").onclick = async () => {
+  if (!hayDatos()) return;
+  try {
+    await cargar_js("xlsx/0.18.5/xlsx.full.min.js");
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet([[encabezado()], [], COLUMNAS, ...filas(), [], ...resumenInforme().map(t => [t])]), "Ventas");
+    XLSX.writeFile(libro, archivo("xlsx"));
+  } catch (e) { aviso("No se pudo crear el Excel. Revisa tu internet."); }
+};
+$("pdf").onclick = async () => {
+  if (!hayDatos()) return;
+  try {
+    await cargar_js("jspdf/2.5.1/jspdf.umd.min.js");
+    await cargar_js("jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+    const pdf = new jspdf.jsPDF({orientation:"landscape"});
+    pdf.text(encabezado(), 14, 12);
+    pdf.autoTable({head:[COLUMNAS], body:filas(), startY:18, styles:{fontSize:7}});
+    pdf.autoTable({body:resumenInforme().map(t => [t])});
+    pdf.save(archivo("pdf"));
+  } catch (e) { aviso("No se pudo crear el PDF. Revisa tu internet."); }
+};
+$("imprimir").onclick = () => {
+  if (!hayDatos()) return;
+  const nodo = (tag, texto) => { const e = document.createElement(tag); e.textContent = texto; return e; };
+  const tabla = document.createElement("table");
+  [COLUMNAS, ...filas()].forEach((f, k) => {
+    const tr = tabla.insertRow();
+    f.forEach(x => tr.append(nodo(k ? "td" : "th", x)));
+  });
+  $("informe").replaceChildren(nodo("h2", encabezado()), tabla, ...resumenInforme().map(t => nodo("p", t)));
+  print();
+};
+
 function entrar(usuario) {
   const admin = yo.rol === "admin";
   document.querySelector("main").hidden = false;
@@ -325,6 +444,7 @@ onAuthStateChanged(auth, usuario => {
   mostrarLogin();
   $("login").hidden = !!usuario;
   document.querySelector("main").hidden = true;
+  borrarInforme(); $("informe").textContent = "";
   $("btnMenu").hidden = $("btnCuenta").hidden = true;
   cerrarMenus();
   $("clave").value = "";

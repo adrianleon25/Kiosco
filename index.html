@@ -7,7 +7,7 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js">
 <title>Mi kiosco</title>
-<link rel="stylesheet" href="estilos.css?v=8">
+<link rel="stylesheet" href="estilos.css?v=9">
 </head>
 <body>
 <header>
@@ -21,6 +21,7 @@
   <button id="cambiarClave">Cambiar contraseña</button>
   <button id="salir">Cerrar sesión</button>
 </div>
+<div id="informe"></div>
 <dialog id="dlgClave">
   <b>Cambiar contraseña</b>
   <input id="actual" type="password" autocomplete="current-password" placeholder="Contraseña actual">
@@ -34,7 +35,7 @@
   <input id="correo" type="email" placeholder="Correo" required>
   <input id="clave" type="password" placeholder="Contraseña" required>
   <button class="ok">Entrar</button>
-  <p id="estado">Cargando… (versión 8)</p>
+  <p id="estado">Cargando… (versión 9)</p>
 </form>
 <main hidden>
 <section id="inicio">
@@ -93,6 +94,20 @@
   <div class="lista" id="mias"></div>
 </div></details>
 
+<details name="ac" class="admin" hidden><summary>📄 Reportes de ventas</summary><div class="in">
+  <select id="tipo"><option value="dia">Un día</option><option value="mes">Un mes</option><option value="rango">Varios días</option></select>
+  <label>Fecha / desde <input id="desde" type="date"></label>
+  <input id="mes" type="month" hidden>
+  <label id="lHasta" hidden>Hasta <input id="hasta" type="date"></label>
+  <button class="ok" id="consultar">Ver ventas</button>
+  <select id="vendedor"><option value="">Todos los trabajadores</option></select>
+  <b id="rTotales"></b>
+  <div class="lista" id="rLista"></div>
+  <button id="excel">Descargar Excel</button>
+  <button id="pdf">Descargar PDF</button>
+  <button id="imprimir">Imprimir</button>
+</div></details>
+
 <details name="ac" class="admin" hidden><summary>👥 Usuarios</summary><div class="in">
   <input id="uNombre" placeholder="Nombre">
   <input id="uCorreo" type="email" placeholder="Correo">
@@ -109,8 +124,8 @@
   <p><button id="no">Cancelar</button></p>
 </dialog>
 
-<script src="inicio.js?v=8"></script>
+<script src="inicio.js?v=9"></script>
 
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=9"></script>
 </body>
 </html>
